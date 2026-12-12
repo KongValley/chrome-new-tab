@@ -18,7 +18,6 @@ import {
 import type {
   AppData,
   ClockFontPresetId,
-  FontScale,
   LocalAssets,
   ThemeMode,
   WallpaperType,
@@ -778,7 +777,7 @@ export function SettingsModal({
                   <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2.5">
                     时钟独立字体
                   </div>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-5 gap-2">
                     {CLOCK_FONT_PRESETS.map((cf) => (
                       <button
                         key={cf.id}
@@ -792,39 +791,141 @@ export function SettingsModal({
                             },
                           }))
                         }
-                        className={`rounded-xl border py-2.5 px-2 text-center transition-all cursor-pointer ${
+                        className={`rounded-xl border py-2.5 px-1.5 text-center transition-all cursor-pointer ${
                           data.font.clockFont === cf.id
                             ? 'border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300'
                             : 'border-zinc-900/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-black/4 dark:hover:bg-white/5'
                         }`}
                       >
                         <div
-                          className="tabular-nums text-base font-semibold leading-tight"
+                          className="tabular-nums text-sm font-semibold leading-tight"
                           style={cf.stack ? { fontFamily: cf.stack } : undefined}
                         >
                           23:05
                         </div>
-                        <div className="mt-1 text-[11px] opacity-80">
+                        <div className="mt-1 text-[11px] opacity-80 truncate">
                           {cf.name}
                         </div>
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateData((prev) => ({
+                          ...prev,
+                          font: { ...prev.font, clockFont: 'custom' },
+                        }))
+                      }
+                      className={`rounded-xl border py-2.5 px-1.5 text-center transition-all cursor-pointer ${
+                        data.font.clockFont === 'custom'
+                          ? 'border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300'
+                          : 'border-zinc-900/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-black/4 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <div
+                        className="tabular-nums text-sm font-semibold leading-tight"
+                        style={{
+                          fontFamily:
+                            data.font.clockCustomFamily.trim() || undefined,
+                        }}
+                      >
+                        23:05
+                      </div>
+                      <div className="mt-1 text-[11px] opacity-80 truncate">
+                        自定义
+                      </div>
+                    </button>
                   </div>
+
+                  {data.font.clockFont === 'custom' && (
+                    <div className="mt-3 rounded-xl border border-zinc-900/8 dark:border-white/8 bg-black/[0.02] dark:bg-white/[0.03] p-3 space-y-2.5">
+                      <label className="block text-xs text-zinc-500 dark:text-zinc-400">
+                        输入时钟专用的本机字体名称（多个可用英文逗号分隔）
+                      </label>
+                      <input
+                        type="text"
+                        value={data.font.clockCustomFamily}
+                        onChange={(e) =>
+                          onUpdateData((prev) => ({
+                            ...prev,
+                            font: {
+                              ...prev.font,
+                              clockCustomFamily: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="例如：JetBrainsMono NF, Cascadia Code, Georgia"
+                        className="w-full rounded-xl border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900/60 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-zinc-400">常用推荐：</span>
+                        {[
+                          'Cascadia Code',
+                          'JetBrainsMono NF',
+                          'Fira Code',
+                          'Georgia',
+                          'HarmonyOS Sans SC',
+                          'MiSans',
+                          'LXGW WenKai',
+                        ].map((name) => (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() =>
+                              onUpdateData((prev) => ({
+                                ...prev,
+                                font: {
+                                  ...prev.font,
+                                  clockFont: 'custom',
+                                  clockCustomFamily: name,
+                                },
+                              }))
+                            }
+                            className="rounded-lg border border-zinc-900/10 dark:border-white/10 px-2 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                          >
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Font Scale */}
-                <div>
-                  <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2.5">
-                    界面字号比例
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                      界面字号比例
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {data.font.scale !== 100 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateData((prev) => ({
+                              ...prev,
+                              font: { ...prev.font, scale: 100 },
+                            }))
+                          }
+                          className="text-[11px] text-indigo-500 hover:underline cursor-pointer"
+                        >
+                          重置
+                        </button>
+                      )}
+                      <span className="tabular-nums text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                        {data.font.scale}%
+                      </span>
+                    </div>
                   </div>
+
                   <div className="grid grid-cols-3 gap-2">
                     {(
                       [
-                        ['sm', '紧凑', '94%'],
-                        ['md', '标准', '100%'],
-                        ['lg', '舒适', '106%'],
-                      ] as Array<[FontScale, string, string]>
-                    ).map(([scale, label, pct]) => (
+                        [94, '紧凑'],
+                        [100, '标准'],
+                        [106, '舒适'],
+                      ] as Array<[number, string]>
+                    ).map(([scale, label]) => (
                       <button
                         key={scale}
                         type="button"
@@ -841,9 +942,52 @@ export function SettingsModal({
                         }`}
                       >
                         <span>{label}</span>
-                        <span className="text-[11px] opacity-60">{pct}</span>
+                        <span className="tabular-nums text-[11px] opacity-60">
+                          {scale}%
+                        </span>
                       </button>
                     ))}
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-xl border border-zinc-900/8 dark:border-white/8 bg-black/[0.02] dark:bg-white/[0.03] px-3 py-2.5">
+                    <span className="text-[11px] text-zinc-400 shrink-0">
+                      自定义
+                    </span>
+                    <input
+                      type="range"
+                      min={75}
+                      max={140}
+                      step={1}
+                      value={data.font.scale}
+                      onChange={(e) =>
+                        onUpdateData((prev) => ({
+                          ...prev,
+                          font: { ...prev.font, scale: Number(e.target.value) },
+                        }))
+                      }
+                      className="flex-1 accent-indigo-500"
+                    />
+                    <div className="flex items-center gap-1 shrink-0">
+                      <input
+                        type="number"
+                        min={75}
+                        max={140}
+                        value={data.font.scale}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (!Number.isFinite(raw)) return;
+                          onUpdateData((prev) => ({
+                            ...prev,
+                            font: {
+                              ...prev.font,
+                              scale: Math.min(140, Math.max(75, Math.round(raw))),
+                            },
+                          }));
+                        }}
+                        className="w-14 rounded-lg border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900/60 px-2 py-1 text-center text-xs tabular-nums text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
+                      />
+                      <span className="text-xs text-zinc-400">%</span>
+                    </div>
                   </div>
                 </div>
               </div>

@@ -4,15 +4,14 @@ export type WallpaperType = 'solid' | 'gradient' | 'online' | 'local';
 
 export type FontPresetId = 'system' | 'modern' | 'serif' | 'mono' | 'rounded' | 'custom';
 
-export type ClockFontPresetId = 'inherit' | 'modern' | 'serif' | 'mono';
-
-export type FontScale = 'sm' | 'md' | 'lg';
+export type ClockFontPresetId = 'inherit' | 'modern' | 'serif' | 'mono' | 'custom';
 
 export interface FontSettings {
   preset: FontPresetId;
   customFamily: string;
   clockFont: ClockFontPresetId;
-  scale: FontScale;
+  clockCustomFamily: string;
+  scale: number; // Percentage, e.g. 75 - 140
 }
 
 export interface SearchEngine {

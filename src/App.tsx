@@ -100,11 +100,15 @@ export function App() {
       data.font.preset,
       data.font.customFamily,
     );
-    const clockStack = resolveClockFontStack(data.font.clockFont, globalStack);
+    const clockStack = resolveClockFontStack(
+      data.font.clockFont,
+      data.font.clockCustomFamily,
+      globalStack,
+    );
     root.style.setProperty('--font-sans', globalStack);
     root.style.setProperty('--font-clock', clockStack);
-    const scaleMap = { sm: '93.75%', md: '100%', lg: '106.25%' } as const;
-    root.style.fontSize = scaleMap[data.font.scale] ?? '100%';
+    const pct = Math.min(140, Math.max(75, Number(data.font.scale) || 100));
+    root.style.fontSize = `${pct}%`;
   }, [data.font]);
 
   const updateData = useCallback((updater: (prev: AppData) => AppData) => {

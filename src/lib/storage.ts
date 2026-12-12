@@ -29,6 +29,15 @@ function mergeAppData(raw: Partial<AppData> | undefined): AppData {
     font: {
       ...DEFAULT_APP_DATA.font,
       ...(raw.font ?? {}),
+      scale: (() => {
+        const s = (raw.font as { scale?: unknown } | undefined)?.scale;
+        if (typeof s === 'number' && Number.isFinite(s)) {
+          return Math.min(140, Math.max(75, Math.round(s)));
+        }
+        if (s === 'sm') return 94;
+        if (s === 'lg') return 106;
+        return 100;
+      })(),
     },
     weatherLocation: {
       ...DEFAULT_APP_DATA.weatherLocation,

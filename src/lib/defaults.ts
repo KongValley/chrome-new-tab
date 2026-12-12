@@ -52,7 +52,7 @@ export const FONT_PRESETS: FontPreset[] = [
 ];
 
 export const CLOCK_FONT_PRESETS: Array<{
-  id: ClockFontPresetId;
+  id: Exclude<ClockFontPresetId, 'custom'>;
   name: string;
   stack?: string;
 }> = [
@@ -76,30 +76,43 @@ export const CLOCK_FONT_PRESETS: Array<{
   },
 ];
 
+function formatCustomFamily(customFamily: string, fallback: string): string {
+  const clean = customFamily.trim();
+  if (!clean) return fallback;
+  const quoted = clean
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) =>
+      /^['"].*['"]$/.test(s) ||
+      /^(sans-serif|serif|monospace|system-ui)$/i.test(s)
+        ? s
+        : `"${s}"`,
+    )
+    .join(', ');
+  return `${quoted}, ${fallback}`;
+}
+
 export function resolveFontStack(
   preset: FontPresetId,
   customFamily: string,
 ): string {
   const fallback = FONT_PRESETS[0].stack;
   if (preset === 'custom') {
-    const clean = customFamily.trim();
-    if (!clean) return fallback;
-    const quoted = clean
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((s) => (/^['"].*['"]$/.test(s) || /^(sans-serif|serif|monospace|system-ui)$/i.test(s) ? s : `"${s}"`))
-      .join(', ');
-    return `${quoted}, ${fallback}`;
+    return formatCustomFamily(customFamily, fallback);
   }
   return FONT_PRESETS.find((f) => f.id === preset)?.stack ?? fallback;
 }
 
 export function resolveClockFontStack(
   clockFont: ClockFontPresetId,
+  clockCustomFamily: string,
   globalStack: string,
 ): string {
   if (clockFont === 'inherit') return globalStack;
+  if (clockFont === 'custom') {
+    return formatCustomFamily(clockCustomFamily, globalStack);
+  }
   return (
     CLOCK_FONT_PRESETS.find((c) => c.id === clockFont)?.stack ?? globalStack
   );
@@ -318,7 +331,8 @@ export const DEFAULT_APP_DATA: AppData = {
     preset: 'system',
     customFamily: '',
     clockFont: 'inherit',
-    scale: 'md',
+    clockCustomFamily: '',
+    scale: 100,
   },
   weatherLocation: {
     name: '上海',
