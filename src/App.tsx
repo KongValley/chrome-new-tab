@@ -23,7 +23,6 @@ import {
   subscribeAppDataChanges,
 } from './lib/storage';
 import { WallpaperLayer } from './components/WallpaperLayer';
-import { WeatherAmbientLayer } from './components/WeatherAmbientLayer';
 import { ClockGreeting } from './components/ClockGreeting';
 import { SearchBar } from './components/SearchBar';
 import { QuickLinks } from './components/QuickLinks';
@@ -204,12 +203,6 @@ export function App() {
     }));
   };
 
-  const weatherLocationKey = `${data.weatherLocation.latitude.toFixed(3)},${data.weatherLocation.longitude.toFixed(3)}`;
-  const matchedWeatherCode =
-    localAssets.weatherCache?.locationKey === weatherLocationKey
-      ? localAssets.weatherCache.weatherCode
-      : undefined;
-
   return (
     <div
       className={`relative flex h-full w-full flex-col justify-between transition-opacity duration-300 ${
@@ -224,19 +217,13 @@ export function App() {
         onCaptionChange={setWallpaperCaption}
       />
 
-      <WeatherAmbientLayer
-        weatherCode={matchedWeatherCode}
-        enabled={hydrated && data.layout.showWeather && data.layout.showWeatherEffects}
-        isDark={isDark}
-        onPhotoBg={onPhotoBg}
-      />
-
       {/* Top Floating Bar */}
       <header className="relative z-20 flex items-center justify-between px-5 pt-5 sm:px-7">
         <div className="flex items-center gap-2">
           {data.layout.showWeather && (
             <WeatherWidget
               location={data.weatherLocation}
+              showEffects={data.layout.showWeatherEffects}
               localAssets={localAssets}
               hydrated={hydrated}
               onChangeLocation={(weatherLocation) =>

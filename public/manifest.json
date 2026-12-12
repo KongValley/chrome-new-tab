@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lumen Tab — Minimalist New Tab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "极简质感 Chrome 新标签页：多引擎搜索、时钟、快捷方式、壁纸、待办便签、天气与番茄钟。",
   "chrome_url_overrides": {
     "newtab": "index.html"

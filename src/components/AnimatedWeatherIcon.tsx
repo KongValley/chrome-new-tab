@@ -5,219 +5,22 @@ interface AnimatedWeatherIconProps {
   code: number;
   size?: number;
   className?: string;
+  animated?: boolean;
 }
 
 export function AnimatedWeatherIcon({
   code,
   size = 20,
   className = '',
+  animated = false,
 }: AnimatedWeatherIconProps) {
   const uid = useId();
   const { kind } = describeWeather(code);
-
-  if (kind === 'sun') {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 32 32"
-        fill="none"
-        className={`shrink-0 overflow-visible dark:drop-shadow-[0_0_5px_rgba(251,191,36,0.4)] ${className}`}
-        aria-hidden="true"
-      >
-        <defs>
-          <radialGradient id={`${uid}-sun`} cx="35%" cy="35%" r="70%">
-            <stop offset="0%" stopColor="#FEF08A" />
-            <stop offset="55%" stopColor="#FBBF24" />
-            <stop offset="100%" stopColor="#F59E0B" />
-          </radialGradient>
-        </defs>
-        <circle cx="16" cy="16" r="10.5" fill="#FBBF24" fillOpacity="0.2" className="weather-pulse" />
-        <g
-          className="weather-spin"
-          stroke="var(--wx-sun-ray)"
-          strokeWidth="2"
-          strokeLinecap="round"
-        >
-          <line x1="16" y1="3" x2="16" y2="5.8" />
-          <line x1="16" y1="26.2" x2="16" y2="29" />
-          <line x1="3" y1="16" x2="5.8" y2="16" />
-          <line x1="26.2" y1="16" x2="29" y2="16" />
-          <line x1="6.8" y1="6.8" x2="8.8" y2="8.8" />
-          <line x1="23.2" y1="23.2" x2="25.2" y2="25.2" />
-          <line x1="25.2" y1="6.8" x2="23.2" y2="8.8" />
-          <line x1="8.8" y1="23.2" x2="6.8" y2="25.2" />
-        </g>
-        <circle cx="16" cy="16" r="6.6" fill={`url(#${uid}-sun)`} className="weather-pulse" />
-      </svg>
-    );
-  }
-
-  if (kind === 'rain') {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 32 32"
-        fill="none"
-        className={`shrink-0 overflow-visible dark:drop-shadow-[0_0_5px_rgba(56,189,248,0.45)] ${className}`}
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={`${uid}-cloud`} x1="8" y1="6" x2="24" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="var(--wx-cloud-top)" />
-            <stop offset="100%" stopColor="var(--wx-cloud-bot)" />
-          </linearGradient>
-          <linearGradient id={`${uid}-drop`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--wx-rain-top)" stopOpacity="0.65" />
-            <stop offset="100%" stopColor="var(--wx-rain-bot)" />
-          </linearGradient>
-        </defs>
-        <g className="weather-float">
-          <path
-            d="M9.4 18.8h13.3a4.6 4.6 0 0 0 .8-9.12A6.4 6.4 0 0 0 11 8a5.1 5.1 0 0 0-1.6 10.8z"
-            fill={`url(#${uid}-cloud)`}
-            stroke="var(--wx-cloud-stroke)"
-            strokeOpacity="0.7"
-            strokeWidth="1.25"
-          />
-        </g>
-        <line
-          x1="11"
-          y1="20.6"
-          x2="9.6"
-          y2="25.8"
-          stroke={`url(#${uid}-drop)`}
-          strokeWidth="2.15"
-          strokeLinecap="round"
-          className="weather-drop-1"
-        />
-        <line
-          x1="16.3"
-          y1="20.6"
-          x2="14.9"
-          y2="25.8"
-          stroke={`url(#${uid}-drop)`}
-          strokeWidth="2.15"
-          strokeLinecap="round"
-          className="weather-drop-2"
-        />
-        <line
-          x1="21.6"
-          y1="20.6"
-          x2="20.2"
-          y2="25.8"
-          stroke={`url(#${uid}-drop)`}
-          strokeWidth="2.15"
-          strokeLinecap="round"
-          className="weather-drop-3"
-        />
-      </svg>
-    );
-  }
-
-  if (kind === 'snow') {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 32 32"
-        fill="none"
-        className={`shrink-0 overflow-visible dark:drop-shadow-[0_0_5px_rgba(125,211,252,0.45)] ${className}`}
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={`${uid}-snowcloud`} x1="8" y1="6" x2="24" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="var(--wx-cloud-top)" />
-            <stop offset="100%" stopColor="var(--wx-cloud-bot)" />
-          </linearGradient>
-        </defs>
-        <g className="weather-float">
-          <path
-            d="M9.4 18.8h13.3a4.6 4.6 0 0 0 .8-9.12A6.4 6.4 0 0 0 11 8a5.1 5.1 0 0 0-1.6 10.8z"
-            fill={`url(#${uid}-snowcloud)`}
-            stroke="var(--wx-cloud-stroke)"
-            strokeOpacity="0.7"
-            strokeWidth="1.25"
-          />
-        </g>
-        <circle cx="10.8" cy="23.2" r="1.65" fill="var(--wx-snow-main)" className="weather-snow-1" />
-        <circle cx="16.2" cy="23.8" r="1.85" fill="var(--wx-snow-alt)" className="weather-snow-2" />
-        <circle cx="21.5" cy="23.2" r="1.65" fill="var(--wx-snow-main)" className="weather-snow-3" />
-      </svg>
-    );
-  }
-
-  if (kind === 'storm') {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 32 32"
-        fill="none"
-        className={`shrink-0 overflow-visible dark:drop-shadow-[0_0_6px_rgba(167,139,250,0.5)] ${className}`}
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={`${uid}-storm`} x1="8" y1="6" x2="24" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#DDD6FE" />
-            <stop offset="100%" stopColor="#818CF8" />
-          </linearGradient>
-        </defs>
-        <g className="weather-float">
-          <path
-            d="M9.4 18.5h13.3a4.6 4.6 0 0 0 .8-9.12A6.4 6.4 0 0 0 11 7.7a5.1 5.1 0 0 0-1.6 10.8z"
-            fill={`url(#${uid}-storm)`}
-            stroke="#A5B4FC"
-            strokeOpacity="0.75"
-            strokeWidth="1.25"
-          />
-        </g>
-        <path
-          d="M17.2 18.3 13.6 23.8h3l-1.4 5 4.9-6.4h-3l1.2-4.1h-1.1z"
-          fill="var(--wx-lightning)"
-          className="weather-lightning"
-        />
-        <line
-          x1="10.2"
-          y1="20.8"
-          x2="9"
-          y2="25"
-          stroke="var(--wx-rain-bot)"
-          strokeWidth="2"
-          strokeLinecap="round"
-          className="weather-drop-1"
-        />
-        <line
-          x1="22.2"
-          y1="20.8"
-          x2="21"
-          y2="25"
-          stroke="var(--wx-rain-bot)"
-          strokeWidth="2"
-          strokeLinecap="round"
-          className="weather-drop-3"
-        />
-      </svg>
-    );
-  }
-
-  if (kind === 'fog') {
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 32 32"
-        fill="none"
-        className={`shrink-0 overflow-visible ${className}`}
-        aria-hidden="true"
-      >
-        <line x1="6" y1="11.5" x2="25" y2="11.5" stroke="var(--wx-fog)" strokeWidth="2.3" strokeLinecap="round" className="weather-fog-1" />
-        <line x1="4.5" y1="16.5" x2="27.5" y2="16.5" stroke="var(--wx-fog)" strokeWidth="2.3" strokeLinecap="round" className="weather-fog-2" />
-        <line x1="8" y1="21.5" x2="23.5" y2="21.5" stroke="var(--wx-fog)" strokeWidth="2.3" strokeLinecap="round" className="weather-fog-3" />
-      </svg>
-    );
-  }
+  const storm = kind === 'storm';
+  const cloudy = kind === 'cloud';
+  const fog = kind === 'fog';
+  const clear = kind === 'sun';
+  const cloudPalette = cloudy ? 'softcloud' : 'cloud';
 
   return (
     <svg
@@ -225,25 +28,112 @@ export function AnimatedWeatherIcon({
       height={size}
       viewBox="0 0 32 32"
       fill="none"
-      className={`shrink-0 overflow-visible dark:drop-shadow-[0_0_5px_rgba(226,232,240,0.28)] ${className}`}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`weather-icon shrink-0 overflow-visible ${animated ? '' : 'weather-static'} ${className}`}
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={`${uid}-softcloud`} x1="8" y1="10" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="var(--wx-softcloud-top)" />
-          <stop offset="100%" stopColor="var(--wx-softcloud-bot)" />
+        <radialGradient id={`${uid}-sun`} cx="35%" cy="25%" r="78%">
+          <stop stopColor="#fff6b0" />
+          <stop offset=".6" stopColor="#ffc643" />
+          <stop offset="1" stopColor="#ff941f" />
+        </radialGradient>
+        <linearGradient id={`${uid}-moon`} x2="0" y2="1">
+          <stop stopColor="#fff" />
+          <stop offset="1" stopColor="#96d5ff" />
+        </linearGradient>
+        <linearGradient id={`${uid}-cloud`} x1=".3" x2=".5" y2="1">
+          <stop stopColor={storm ? '#e5deff' : `var(--wx-${cloudPalette}-top)`} />
+          <stop offset="1" stopColor={storm ? '#8889ef' : `var(--wx-${cloudPalette}-bot)`} />
+        </linearGradient>
+        <linearGradient id={`${uid}-rain`} x2="0" y2="1">
+          <stop stopColor="var(--wx-rain-top)" />
+          <stop offset="1" stopColor="var(--wx-rain-bot)" />
         </linearGradient>
       </defs>
-      <circle cx="21.5" cy="11.2" r="4.6" fill="#FBBF24" opacity="0.95" className="weather-pulse" />
-      <g className="weather-float">
+
+      {(clear || cloudy || fog) && (
+        <g transform={cloudy ? 'translate(11 0) scale(.65)' : fog ? 'translate(4 -1) scale(.75)' : undefined}>
+          <g className="dark:hidden">
+            <circle cx="16" cy="16" r="10.5" fill="#ffbf24" opacity=".18" />
+            <path
+              className="weather-spin"
+              d="M16 2v3m0 22v3M2 16h3m22 0h3M6 6l2.2 2.2m15.6 15.6L26 26M6 26l2.2-2.2M23.8 8.2 26 6"
+              stroke="var(--wx-sun-ray)"
+              strokeWidth="2.4"
+            />
+            <circle cx="16" cy="16" r="7.7" fill={`url(#${uid}-sun)`} className="weather-pulse" />
+          </g>
+          <g className="hidden dark:block">
+            <path
+              className="weather-float"
+              d="M13 3.6A12.5 12.5 0 1 0 28.5 18 11.5 11.5 0 0 1 13 3.6Z"
+              fill={`url(#${uid}-moon)`}
+            />
+            <path
+              className="weather-pulse"
+              d="m22 2 1.35 4.65L28 8l-4.65 1.35L22 14l-1.35-4.65L16 8l4.65-1.35Z"
+              fill="#fff1b3"
+            />
+          </g>
+        </g>
+      )}
+
+      {fog && (
+        <g stroke="var(--wx-fog)" strokeWidth="2.6">
+          <path d="M6 16H25" className="weather-fog-1" />
+          <path d="M4 21H28" className="weather-fog-2" />
+          <path d="M9 26H23" className="weather-fog-3" />
+        </g>
+      )}
+
+      {(kind === 'rain' || storm) && [10, 16, 22].map((left, index) =>
+        storm && index === 1 ? null : (
+          <path
+            key={left}
+            className={`weather-drop-${index + 1}`}
+            d={`M${left + 1} 20l-2 6`}
+            stroke={`url(#${uid}-rain)`}
+            strokeWidth="2.6"
+          />
+        ),
+      )}
+
+      {kind === 'snow' && [8, 16, 24].map((left, index) => (
+        <g key={left} transform={`translate(${left} ${index === 1 ? 25 : 23})`}>
+          <path
+            className={`weather-snow-${index + 1}`}
+            d="M0-3v6M-2.6-1.5l5.2 3m-5.2 0 5.2-3"
+            stroke={index === 1 ? 'var(--wx-snow-alt)' : 'var(--wx-snow-main)'}
+            strokeWidth="1.7"
+          />
+        </g>
+      ))}
+
+      {!clear && !fog && (
+        <g transform={cloudy ? 'translate(-1 7)' : undefined}>
+          <g className="weather-float">
+            <path
+              d="M8 18.5a5.5 5.5 0 0 1 .3-11 7.35 7.35 0 0 1 14 1.2 5 5 0 1 1 1.2 9.8Z"
+              fill={`url(#${uid}-cloud)`}
+              stroke={storm ? '#9895ef' : `var(--wx-${cloudPalette}-stroke)`}
+              strokeOpacity=".75"
+              strokeWidth="1.25"
+            />
+            <path d="M10 9a5.6 5.6 0 0 1 8.3-3.5" stroke="#fff" strokeOpacity=".75" strokeWidth="1.6" />
+          </g>
+        </g>
+      )}
+
+      {storm && (
         <path
-          d="M8.8 23.2h13.6a4.6 4.6 0 0 0 .7-9.15 6.3 6.3 0 0 0-12.1-1.45 5 5 0 0 0-2.2 10.6z"
-          fill={`url(#${uid}-softcloud)`}
-          stroke="var(--wx-softcloud-stroke)"
-          strokeOpacity="0.65"
-          strokeWidth="1.25"
+          className="weather-lightning"
+          d="M16 15h5l-4.1 6h3.4l-7.7 9 2.2-7H11Z"
+          fill="var(--wx-lightning)"
+          stroke="var(--wx-lightning)"
         />
-      </g>
+      )}
     </svg>
   );
 }

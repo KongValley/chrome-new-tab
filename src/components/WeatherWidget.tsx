@@ -16,9 +16,11 @@ import {
   type GeoCityResult,
 } from '../lib/weather';
 import { AnimatedWeatherIcon } from './AnimatedWeatherIcon';
+import { WeatherScene } from './WeatherScene';
 
 interface WeatherWidgetProps {
   location: WeatherLocation;
+  showEffects: boolean;
   localAssets: LocalAssets;
   hydrated: boolean;
   onChangeLocation: (loc: WeatherLocation) => void;
@@ -31,6 +33,7 @@ const CACHE_TTL = 20 * 60 * 1000;
 
 export function WeatherWidget({
   location,
+  showEffects,
   localAssets,
   hydrated,
   onChangeLocation,
@@ -148,12 +151,13 @@ export function WeatherWidget({
       <button
         type="button"
         onClick={() => onOpenChange(!open)}
+        aria-expanded={open}
         className="glass-pill flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-100 hover:scale-[1.02] transition-all cursor-pointer"
         title="天气详情与城市切换 (W)"
       >
         {cached ? (
           <>
-            <AnimatedWeatherIcon code={cached.weatherCode} size={20} />
+            <AnimatedWeatherIcon code={cached.weatherCode} size={20} animated={showEffects && !open} />
             <span className="tabular-nums font-semibold">{cached.currentTemp}°</span>
             <span className="opacity-30">|</span>
             <span className="max-w-[84px] truncate text-zinc-600 dark:text-zinc-300">
@@ -171,27 +175,37 @@ export function WeatherWidget({
       </button>
 
       {open && (
-        <div className="glass-panel animate-fade-scale absolute left-0 top-[calc(100%+10px)] z-40 w-80 rounded-2xl p-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                <MapPin className="h-3.5 w-3.5" />
-                <span>{location.name}</span>
-                {location.country && <span className="opacity-60">· {location.country}</span>}
+        <div className="glass-panel animate-fade-scale absolute left-0 top-[calc(100%+10px)] z-40 w-80 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl p-4">
+          <div className="relative -mx-4 -mt-4 flex items-start justify-between p-4 pb-0">
+            {cached && (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                {showEffects && <WeatherScene code={cached.weatherCode} windSpeed={cached.windSpeed} />}
+                <AnimatedWeatherIcon
+                  code={cached.weatherCode}
+                  size={42}
+                  animated={showEffects}
+                  className="absolute right-[82px] top-6"
+                />
+              </div>
+            )}
+            <div className="relative min-w-0 flex-1">
+              <div className="mr-[72px] flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate" title={location.name}>
+                  {location.name}
+                  {location.country && <span className="opacity-65"> · {location.country}</span>}
+                </span>
               </div>
               {cached ? (
-                <div className="mt-2 flex items-center gap-3">
-                  <AnimatedWeatherIcon code={cached.weatherCode} size={42} />
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="tabular-nums text-4xl font-semibold tracking-tight text-zinc-900 dark:text-white">
-                      {cached.currentTemp}°
-                    </span>
-                    <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                      <div className="font-medium text-zinc-700 dark:text-zinc-200">
-                        {describeWeather(cached.weatherCode).label}
-                      </div>
-                      <div>体感 {cached.apparentTemp}°</div>
+                <div className="mt-3 flex items-center gap-3 pb-5">
+                  <span className="tabular-nums text-4xl font-semibold tracking-tight text-zinc-900 dark:text-white">
+                    {cached.currentTemp}°
+                  </span>
+                  <div className="text-xs text-zinc-600 dark:text-zinc-300">
+                    <div className="font-medium text-zinc-800 dark:text-zinc-100">
+                      {describeWeather(cached.weatherCode).label}
                     </div>
+                    <div>体感 {cached.apparentTemp}°</div>
                   </div>
                 </div>
               ) : (
@@ -201,12 +215,12 @@ export function WeatherWidget({
               )}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="relative flex items-center gap-1">
               <button
                 type="button"
                 onClick={handleLocateMe}
                 title="使用当前定位"
-                className="rounded-lg p-1.5 text-zinc-500 hover:bg-black/5 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+                className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
               >
                 <LocateFixed className="h-3.5 w-3.5" />
               </button>
@@ -214,7 +228,7 @@ export function WeatherWidget({
                 type="button"
                 onClick={() => void fetchWeather(true)}
                 title="刷新天气"
-                className="rounded-lg p-1.5 text-zinc-500 hover:bg-black/5 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+                className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -229,7 +243,7 @@ export function WeatherWidget({
 
           {cached && (
             <>
-              <div className="mt-3 flex items-center gap-4 border-y border-zinc-900/8 dark:border-white/8 py-2.5 text-xs text-zinc-600 dark:text-zinc-300">
+              <div className="flex items-center gap-4 border-y border-zinc-900/8 dark:border-white/8 py-2.5 text-xs text-zinc-600 dark:text-zinc-300">
                 <span className="flex items-center gap-1.5">
                   <Droplets className="h-3.5 w-3.5 text-sky-500" />
                   湿度 {cached.humidity}%

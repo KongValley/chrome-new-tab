@@ -1107,8 +1107,8 @@ export function SettingsModal({
                     }
                   />
                   <ToggleRow
-                    label="全屏天气氛围动画"
-                    hint="根据实时天气展示雨滴、落雪、微光或薄雾动画"
+                    label="天气卡片动效"
+                    hint="仅在左上角天气图标和展开的卡片中播放，关闭后保留静态图标"
                     checked={data.layout.showWeatherEffects}
                     onChange={(v) =>
                       onUpdateData((p) => ({
