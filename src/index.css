@@ -1,0 +1,312 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --wx-cloud-top: #e0f2fe;
+    --wx-cloud-bot: #7dd3fc;
+    --wx-cloud-stroke: #0ea5e9;
+    --wx-rain-top: #38bdf8;
+    --wx-rain-bot: #0284c7;
+    --wx-snow-main: #0284c7;
+    --wx-snow-alt: #0ea5e9;
+    --wx-fog: #64748b;
+    --wx-sun-ray: #f59e0b;
+    --wx-lightning: #f59e0b;
+    --wx-softcloud-top: #f8fafc;
+    --wx-softcloud-bot: #cbd5e1;
+    --wx-softcloud-stroke: #94a3b8;
+    --font-sans:
+      -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI",
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+      sans-serif;
+    --font-clock: var(--font-sans);
+    font-family: var(--font-sans);
+  }
+
+  .dark {
+    color-scheme: dark;
+    --wx-cloud-top: #f8fafc;
+    --wx-cloud-bot: #bae6fd;
+    --wx-cloud-stroke: #7dd3fc;
+    --wx-rain-top: #e0f2fe;
+    --wx-rain-bot: #38bdf8;
+    --wx-snow-main: #f0f9ff;
+    --wx-snow-alt: #7dd3fc;
+    --wx-fog: #cbd5e1;
+    --wx-sun-ray: #fcd34d;
+    --wx-lightning: #fde047;
+    --wx-softcloud-top: #ffffff;
+    --wx-softcloud-bot: #cbd5e1;
+    --wx-softcloud-stroke: #e2e8f0;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-clock {
+  font-family: var(--font-clock);
+}
+
+/* Raycast / Arc frosted surface tokens */
+.glass-surface {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 1px 1px rgba(15, 23, 42, 0.03),
+    0 10px 30px -10px rgba(15, 23, 42, 0.12);
+}
+
+.dark .glass-surface {
+  background: rgba(22, 23, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 14px 36px -12px rgba(0, 0, 0, 0.55);
+}
+
+.glass-panel {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow:
+    0 24px 64px -16px rgba(15, 23, 42, 0.22),
+    0 4px 12px -2px rgba(15, 23, 42, 0.08);
+}
+
+.dark .glass-panel {
+  background: #17181f;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 28px 72px -12px rgba(0, 0, 0, 0.8),
+    0 8px 24px -6px rgba(0, 0, 0, 0.55);
+}
+
+.glass-pill {
+  background: rgba(255, 255, 255, 0.66);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.08);
+}
+
+.dark .glass-pill {
+  background: rgba(24, 25, 31, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 4px 16px -4px rgba(0, 0, 0, 0.45);
+}
+
+/* Over dark photographic wallpapers, ensure hero text stays crisp */
+.hero-on-photo {
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Minimal scrollbar */
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.25);
+  border-radius: 999px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.45);
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-scale {
+  animation: fadeInScale 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Animated weather icon keyframes */
+@keyframes weatherSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes weatherPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes weatherFloat {
+  0%,
+  100% {
+    transform: translateX(0px) translateY(0px);
+  }
+  50% {
+    transform: translateX(1.5px) translateY(-1px);
+  }
+}
+
+@keyframes weatherRainDrop {
+  0% {
+    transform: translateY(-2px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(5.5px);
+    opacity: 0;
+  }
+}
+
+@keyframes weatherSnowFlake {
+  0% {
+    transform: translate(0px, -2px) scale(0.85);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(1.4px, 2px) scale(1);
+  }
+  100% {
+    transform: translate(-1px, 6px) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes weatherLightning {
+  0%,
+  72%,
+  100% {
+    opacity: 0.25;
+  }
+  76%,
+  82% {
+    opacity: 1;
+  }
+  79% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes weatherFogDrift {
+  0%,
+  100% {
+    transform: translateX(-1.5px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateX(1.8px);
+    opacity: 0.95;
+  }
+}
+
+.weather-spin {
+  transform-origin: center;
+  animation: weatherSpin 16s linear infinite;
+}
+
+.weather-pulse {
+  transform-origin: center;
+  animation: weatherPulse 3.6s ease-in-out infinite;
+}
+
+.weather-float {
+  animation: weatherFloat 4.2s ease-in-out infinite;
+}
+
+.weather-drop-1 {
+  animation: weatherRainDrop 1.05s linear infinite;
+}
+.weather-drop-2 {
+  animation: weatherRainDrop 1.05s linear 0.35s infinite;
+}
+.weather-drop-3 {
+  animation: weatherRainDrop 1.05s linear 0.7s infinite;
+}
+
+.weather-snow-1 {
+  animation: weatherSnowFlake 2.1s ease-in-out infinite;
+}
+.weather-snow-2 {
+  animation: weatherSnowFlake 2.1s ease-in-out 0.7s infinite;
+}
+.weather-snow-3 {
+  animation: weatherSnowFlake 2.1s ease-in-out 1.4s infinite;
+}
+
+.weather-lightning {
+  animation: weatherLightning 3.2s ease-in-out infinite;
+}
+
+.weather-fog-1 {
+  animation: weatherFogDrift 3.6s ease-in-out infinite;
+}
+.weather-fog-2 {
+  animation: weatherFogDrift 4.4s ease-in-out 0.8s infinite;
+}
+.weather-fog-3 {
+  animation: weatherFogDrift 3.9s ease-in-out 1.5s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-spin,
+  .weather-pulse,
+  .weather-float,
+  .weather-drop-1,
+  .weather-drop-2,
+  .weather-drop-3,
+  .weather-snow-1,
+  .weather-snow-2,
+  .weather-snow-3,
+  .weather-lightning,
+  .weather-fog-1,
+  .weather-fog-2,
+  .weather-fog-3 {
+    animation: none;
+  }
+}

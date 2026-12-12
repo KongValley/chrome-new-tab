@@ -1,0 +1,455 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CheckSquare,
+  Keyboard,
+  Moon,
+  RefreshCw,
+  Settings,
+  Sun,
+  X,
+} from 'lucide-react';
+import type { AppData, LocalAssets } from './types';
+import {
+  CURATED_WALLPAPERS,
+  DEFAULT_APP_DATA,
+  resolveClockFontStack,
+  resolveFontStack,
+} from './lib/defaults';
+import {
+  loadAppData,
+  loadLocalAssets,
+  saveAppData,
+  saveLocalAssets,
+  subscribeAppDataChanges,
+} from './lib/storage';
+import { WallpaperLayer } from './components/WallpaperLayer';
+import { WeatherAmbientLayer } from './components/WeatherAmbientLayer';
+import { ClockGreeting } from './components/ClockGreeting';
+import { SearchBar } from './components/SearchBar';
+import { QuickLinks } from './components/QuickLinks';
+import { WeatherWidget } from './components/WeatherWidget';
+import { PomodoroWidget } from './components/PomodoroWidget';
+import { TodoNotesDrawer } from './components/TodoNotesDrawer';
+import { SettingsModal } from './components/SettingsModal';
+
+export function App() {
+  const [data, setData] = useState<AppData>(DEFAULT_APP_DATA);
+  const [localAssets, setLocalAssets] = useState<LocalAssets>({
+    localWallpaperDataUrl: null,
+  });
+  const [hydrated, setHydrated] = useState(false);
+  const [systemDark, setSystemDark] = useState(() =>
+    window.matchMedia('(prefers-color-scheme: dark)').matches,
+  );
+
+  const [weatherOpen, setWeatherOpen] = useState(false);
+  const [pomodoroOpen, setPomodoroOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [wallpaperCaption, setWallpaperCaption] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  // Hydrate from chrome.storage / localStorage
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([loadAppData(), loadLocalAssets()]).then(([appData, assets]) => {
+      if (!mounted) return;
+      setData(appData);
+      setLocalAssets(assets);
+      setHydrated(true);
+    });
+
+    const unsubscribe = subscribeAppDataChanges((nextData) => {
+      setData(nextData);
+    });
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  // Listen to OS dark mode changes
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const isDark =
+    data.theme === 'dark' || (data.theme === 'system' && systemDark);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+  }, [isDark]);
+
+  // Apply configurable typography (global font, clock font, and scale)
+  useEffect(() => {
+    const root = document.documentElement;
+    const globalStack = resolveFontStack(
+      data.font.preset,
+      data.font.customFamily,
+    );
+    const clockStack = resolveClockFontStack(data.font.clockFont, globalStack);
+    root.style.setProperty('--font-sans', globalStack);
+    root.style.setProperty('--font-clock', clockStack);
+    const scaleMap = { sm: '93.75%', md: '100%', lg: '106.25%' } as const;
+    root.style.fontSize = scaleMap[data.font.scale] ?? '100%';
+  }, [data.font]);
+
+  const updateData = useCallback((updater: (prev: AppData) => AppData) => {
+    setData((prev) => {
+      const next = updater(prev);
+      void saveAppData(next);
+      return next;
+    });
+  }, []);
+
+  const updateLocalAssets = useCallback(
+    (updater: (prev: LocalAssets) => LocalAssets) => {
+      setLocalAssets((prev) => {
+        const next = updater(prev);
+        void saveLocalAssets(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setWeatherOpen(false);
+        setPomodoroOpen(false);
+        setDrawerOpen(false);
+        setSettingsOpen(false);
+        setShortcutsOpen(false);
+        return;
+      }
+
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key.toLowerCase() === 't' && data.layout.showTodoButton) {
+        e.preventDefault();
+        setDrawerOpen((v) => !v);
+      } else if (e.key.toLowerCase() === 'p' && data.layout.showPomodoro) {
+        e.preventDefault();
+        setPomodoroOpen((v) => !v);
+      } else if (e.key.toLowerCase() === 'w' && data.layout.showWeather) {
+        e.preventDefault();
+        setWeatherOpen((v) => !v);
+      } else if (e.key === ',') {
+        e.preventDefault();
+        setSettingsOpen((v) => !v);
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [data.layout.showPomodoro, data.layout.showTodoButton, data.layout.showWeather]);
+
+  const onPhotoBg =
+    data.wallpaper.type === 'online' ||
+    (data.wallpaper.type === 'local' && Boolean(localAssets.localWallpaperDataUrl));
+
+  const pendingTodos = data.todos.filter((t) => !t.completed).length;
+
+  const toggleThemeQuick = () => {
+    updateData((prev) => ({
+      ...prev,
+      theme: isDark ? 'light' : 'dark',
+    }));
+  };
+
+  const nextCuratedWallpaper = () => {
+    updateData((prev) => ({
+      ...prev,
+      wallpaper: {
+        ...prev.wallpaper,
+        onlineIndex: (prev.wallpaper.onlineIndex + 1) % CURATED_WALLPAPERS.length,
+        customOnlineUrl: '',
+      },
+    }));
+  };
+
+  const weatherLocationKey = `${data.weatherLocation.latitude.toFixed(3)},${data.weatherLocation.longitude.toFixed(3)}`;
+  const matchedWeatherCode =
+    localAssets.weatherCache?.locationKey === weatherLocationKey
+      ? localAssets.weatherCache.weatherCode
+      : undefined;
+
+  return (
+    <div
+      className={`relative flex h-full w-full flex-col justify-between transition-opacity duration-300 ${
+        hydrated ? 'opacity-100' : 'opacity-0'
+      }`}
+    >
+      <WallpaperLayer
+        wallpaper={data.wallpaper}
+        isDark={isDark}
+        localAssets={localAssets}
+        onUpdateLocalAssets={updateLocalAssets}
+        onCaptionChange={setWallpaperCaption}
+      />
+
+      <WeatherAmbientLayer
+        weatherCode={matchedWeatherCode}
+        enabled={hydrated && data.layout.showWeather && data.layout.showWeatherEffects}
+        isDark={isDark}
+        onPhotoBg={onPhotoBg}
+      />
+
+      {/* Top Floating Bar */}
+      <header className="relative z-20 flex items-center justify-between px-5 pt-5 sm:px-7">
+        <div className="flex items-center gap-2">
+          {data.layout.showWeather && (
+            <WeatherWidget
+              location={data.weatherLocation}
+              localAssets={localAssets}
+              hydrated={hydrated}
+              onChangeLocation={(weatherLocation) =>
+                updateData((prev) => ({ ...prev, weatherLocation }))
+              }
+              onUpdateLocalAssets={updateLocalAssets}
+              open={weatherOpen}
+              onOpenChange={(v) => {
+                setWeatherOpen(v);
+                if (v) setPomodoroOpen(false);
+              }}
+            />
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {data.layout.showPomodoro && (
+            <PomodoroWidget
+              settings={data.pomodoro}
+              onChangeSettings={(pomodoro) =>
+                updateData((prev) => ({ ...prev, pomodoro }))
+              }
+              open={pomodoroOpen}
+              onOpenChange={(v) => {
+                setPomodoroOpen(v);
+                if (v) setWeatherOpen(false);
+              }}
+            />
+          )}
+
+          {data.layout.showTodoButton && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="glass-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:scale-[1.02] transition-all cursor-pointer"
+              title="待办与便签 (T)"
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+              <span>待办</span>
+              {pendingTodos > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-500 px-1 text-[10px] font-semibold text-white tabular-nums">
+                  {pendingTodos}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleThemeQuick}
+            title={isDark ? '切换到浅色模式' : '切换到深色模式'}
+            className="glass-pill flex h-8 w-8 items-center justify-center rounded-full text-zinc-700 dark:text-zinc-200 hover:scale-[1.04] transition-all cursor-pointer"
+          >
+            {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title="设置 (,)"
+            className="glass-pill flex h-8 w-8 items-center justify-center rounded-full text-zinc-700 dark:text-zinc-200 hover:scale-[1.04] transition-all cursor-pointer"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Center Minimalist Stage */}
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-10 overflow-y-auto thin-scroll">
+        <div className="flex w-full max-w-[720px] flex-col items-center gap-7 sm:gap-8">
+          <ClockGreeting
+            showClock={data.layout.showClock}
+            showGreeting={data.layout.showGreeting}
+            showSeconds={data.layout.showSeconds}
+            use24Hour={data.layout.use24Hour}
+            userName={data.userName}
+            onPhotoBg={onPhotoBg}
+          />
+
+          {data.layout.showSearch && (
+            <SearchBar
+              engines={data.searchEngines}
+              activeEngineId={data.activeEngineId}
+              onSelectEngine={(activeEngineId) =>
+                updateData((prev) => ({ ...prev, activeEngineId }))
+              }
+              inputRef={searchInputRef}
+            />
+          )}
+
+          {data.layout.showLinks && (
+            <QuickLinks
+              links={data.links}
+              openInNewTab={data.layout.openLinksInNewTab}
+              compact={data.layout.compactLinks}
+              onChange={(links) => updateData((prev) => ({ ...prev, links }))}
+            />
+          )}
+        </div>
+      </main>
+
+      {/* Bottom Minimal Bar */}
+      <footer className="relative z-10 flex items-center justify-between px-5 pb-4 sm:px-7 text-[11px]">
+        <div className="flex items-center gap-2">
+          {wallpaperCaption && (
+            <span
+              className={`max-w-[260px] truncate ${
+                onPhotoBg
+                  ? 'text-white/75 hero-on-photo'
+                  : 'text-zinc-400 dark:text-zinc-500'
+              }`}
+            >
+              {wallpaperCaption}
+            </span>
+          )}
+          {data.wallpaper.type === 'online' &&
+            data.wallpaper.onlineSource === 'curated' &&
+            !data.wallpaper.customOnlineUrl && (
+              <button
+                type="button"
+                onClick={nextCuratedWallpaper}
+                title="切换下一张精选壁纸"
+                className="glass-pill flex h-6 w-6 items-center justify-center rounded-full text-zinc-600 dark:text-zinc-300 hover:scale-105 transition-transform cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+              </button>
+            )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShortcutsOpen(true)}
+          className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-opacity opacity-70 hover:opacity-100 cursor-pointer ${
+            onPhotoBg
+              ? 'text-white hero-on-photo'
+              : 'text-zinc-500 dark:text-zinc-400'
+          }`}
+          title="键盘快捷键 (?)"
+        >
+          <Keyboard className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">快捷键</span>
+          <kbd className="rounded border border-current/25 px-1 font-mono text-[10px]">
+            ?
+          </kbd>
+        </button>
+      </footer>
+
+      {/* Drawers & Modals */}
+      <TodoNotesDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        todos={data.todos}
+        notes={data.notes}
+        onChangeTodos={(todos) => updateData((prev) => ({ ...prev, todos }))}
+        onChangeNotes={(notes) => updateData((prev) => ({ ...prev, notes }))}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        data={data}
+        localAssets={localAssets}
+        onUpdateData={updateData}
+        onUpdateLocalAssets={updateLocalAssets}
+        onNotify={notify}
+      />
+
+      {/* Keyboard Shortcuts Modal */}
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShortcutsOpen(false);
+          }}
+        >
+          <div className="glass-panel animate-fade-scale w-full max-w-xs rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                键盘快捷键
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              {[
+                ['/ 或 Ctrl+K', '聚焦搜索框'],
+                ['Tab', '搜索框内切换搜索引擎'],
+                ['T', '打开 / 关闭待办与便签'],
+                ['P', '打开 / 关闭番茄钟'],
+                ['W', '打开 / 关闭天气详情'],
+                [',', '打开设置'],
+                ['Esc', '关闭所有浮层'],
+              ].map(([key, desc]) => (
+                <div key={key} className="flex items-center justify-between py-1">
+                  <span className="text-zinc-600 dark:text-zinc-300">{desc}</span>
+                  <kbd className="rounded-md border border-zinc-900/12 dark:border-white/12 bg-black/[0.03] dark:bg-white/[0.05] px-2 py-0.5 font-mono text-[11px] text-zinc-700 dark:text-zinc-200">
+                    {key}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="glass-panel animate-fade-scale fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-100">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+export default App;
