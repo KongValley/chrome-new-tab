@@ -1,11 +1,7 @@
-import { useEffect, useState } from 'react';
 import type { CachedFavicon, SearchEngine } from '../types';
-import { getFaviconUrl, normalizeUrl } from '../lib/utils';
-import {
-  getFaviconCacheKey,
-  hasChromeFaviconApi,
-  resolveLinkFavicon,
-} from '../lib/favicon';
+import { normalizeUrl } from '../lib/utils';
+import { getFaviconCacheKey } from '../lib/favicon';
+import { useResolvedFavicon } from '../lib/useResolvedFavicon';
 
 interface SearchEngineIconProps {
   engine?: SearchEngine;
@@ -46,46 +42,18 @@ export function SearchEngineIcon({
   faviconCache,
   onCacheFavicon,
 }: SearchEngineIconProps) {
-  const [faviconError, setFaviconError] = useState(false);
   const brand = detectBrand(engine);
   const siteUrl = !brand && engine ? getEngineOriginUrl(engine.urlTemplate) : '';
   const cacheKey = siteUrl ? getFaviconCacheKey(siteUrl) : '';
   const cached = cacheKey ? faviconCache?.[cacheKey] : undefined;
-  const inExtension = hasChromeFaviconApi();
-
-  useEffect(() => {
-    setFaviconError(false);
-  }, [siteUrl, cached?.dataUrl]);
-
-  useEffect(() => {
-    if (
-      brand ||
-      !hydrated ||
-      !siteUrl ||
-      !cacheKey ||
-      !inExtension ||
-      !onCacheFavicon
-    ) {
-      return;
-    }
-    let cancelled = false;
-    void resolveLinkFavicon(siteUrl, cached).then((resolved) => {
-      if (cancelled || !resolved) return;
-      onCacheFavicon(cacheKey, resolved);
+  const { iconSrc: faviconUrl, failed: faviconError, onError } =
+    useResolvedFavicon({
+      url: siteUrl,
+      enabled: !brand && Boolean(siteUrl),
+      hydrated,
+      cached,
+      onCacheFavicon,
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    brand,
-    hydrated,
-    siteUrl,
-    cacheKey,
-    inExtension,
-    cached?.source,
-    cached?.updatedAt,
-    onCacheFavicon,
-  ]);
 
   if (brand === 'google') {
     return (
@@ -222,9 +190,6 @@ export function SearchEngineIcon({
   }
 
   // Custom search engine: prefer local cached/native favicon, then accent monogram
-  const faviconUrl =
-    cached?.dataUrl || (!inExtension && siteUrl ? getFaviconUrl(siteUrl) : '');
-
   if (faviconUrl && !faviconError) {
     return (
       <img
@@ -234,7 +199,7 @@ export function SearchEngineIcon({
         height={size}
         style={{ width: size, height: size }}
         className={`shrink-0 rounded-[4px] object-contain ${className}`}
-        onError={() => setFaviconError(true)}
+        onError={onError}
       />
     );
   }

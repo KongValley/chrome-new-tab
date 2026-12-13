@@ -60,31 +60,6 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-function createLinkedSignal(
-  outerSignal: AbortSignal | undefined,
-  timeoutMs: number,
-): { signal: AbortSignal; cleanup: () => void } {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  const onOuterAbort = () => controller.abort();
-
-  if (outerSignal) {
-    if (outerSignal.aborted) {
-      controller.abort();
-    } else {
-      outerSignal.addEventListener('abort', onOuterAbort, { once: true });
-    }
-  }
-
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      window.clearTimeout(timer);
-      outerSignal?.removeEventListener('abort', onOuterAbort);
-    },
-  };
-}
-
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -130,16 +105,16 @@ function resizeRasterBlobToPngDataUrl(blob: Blob, maxSize = 64): Promise<string>
 async function blobToCompactDataUrl(blob: Blob): Promise<string | null> {
   if (blob.size === 0 || blob.size > MAX_DOWNLOAD_BYTES) return null;
 
-  const type = blob.type.toLowerCase();
+  const mime = blob.type.split(';')[0].trim().toLowerCase();
   if (
-    type &&
-    !type.startsWith('image/') &&
-    type !== 'application/octet-stream'
+    mime &&
+    !mime.startsWith('image/') &&
+    mime !== 'application/octet-stream'
   ) {
     return null;
   }
 
-  if (type === 'image/svg+xml') {
+  if (mime === 'image/svg+xml') {
     if (blob.size > MAX_INLINE_SVG_BYTES) return null;
     const text = await blob.text();
     // Guard against favicon.im generic fallback SVG
@@ -229,10 +204,7 @@ function buildRemoteUrl(
   return `https://www.google.com/s2/favicons?domain=${encoded}&sz=64`;
 }
 
-async function fetchRemoteFavicon(
-  normalizedUrl: string,
-  outerSignal?: AbortSignal,
-): Promise<string | null> {
+async function fetchRemoteFavicon(normalizedUrl: string): Promise<string | null> {
   let hostname = '';
   try {
     hostname = new URL(normalizedUrl).hostname;
@@ -250,13 +222,10 @@ async function fetchRemoteFavicon(
   const candidates = healthy.length > 0 ? healthy : allProviders;
 
   for (const provider of candidates) {
-    if (outerSignal?.aborted) return null;
-    const { signal, cleanup } = createLinkedSignal(
-      outerSignal,
-      REQUEST_TIMEOUT_MS,
-    );
     try {
-      const res = await fetch(buildRemoteUrl(provider, hostname), { signal });
+      const res = await fetch(buildRemoteUrl(provider, hostname), {
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
       if (res.status === 404) {
         // Provider is reachable, just doesn't have this domain's icon
         failedRemoteProviders.delete(provider);
@@ -271,10 +240,7 @@ async function fetchRemoteFavicon(
       const dataUrl = await blobToCompactDataUrl(blob);
       if (dataUrl) return dataUrl;
     } catch {
-      if (outerSignal?.aborted) return null;
       failedRemoteProviders.set(provider, Date.now());
-    } finally {
-      cleanup();
     }
   }
 

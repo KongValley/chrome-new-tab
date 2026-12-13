@@ -1,12 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { CachedFavicon, QuickLink } from '../types';
-import { getDomain, getFaviconUrl, normalizeUrl, uid } from '../lib/utils';
-import {
-  getFaviconCacheKey,
-  hasChromeFaviconApi,
-  resolveLinkFavicon,
-} from '../lib/favicon';
+import { getDomain, normalizeUrl, uid } from '../lib/utils';
+import { getFaviconCacheKey } from '../lib/favicon';
+import { useResolvedFavicon } from '../lib/useResolvedFavicon';
 
 interface QuickLinksProps {
   links: QuickLink[];
@@ -41,51 +38,27 @@ function LinkTileIcon({
   cached?: CachedFavicon;
   onCacheFavicon: (key: string, entry: CachedFavicon) => void;
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
   const emoji = link.emoji?.trim();
-  const cacheKey = getFaviconCacheKey(link.url);
-  const inExtension = hasChromeFaviconApi();
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [link.url, cached?.dataUrl]);
-
-  useEffect(() => {
-    if (!hydrated || emoji || !cacheKey || !inExtension) return;
-    let cancelled = false;
-    void resolveLinkFavicon(link.url, cached).then((resolved) => {
-      if (cancelled || !resolved) return;
-      onCacheFavicon(cacheKey, resolved);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [
+  const { iconSrc, failed, onError } = useResolvedFavicon({
+    url: link.url,
+    enabled: !emoji,
     hydrated,
-    emoji,
-    cacheKey,
-    inExtension,
-    link.url,
-    cached?.source,
-    cached?.updatedAt,
+    cached,
     onCacheFavicon,
-  ]);
+  });
 
   if (emoji) {
     return <span className="text-xl leading-none">{emoji}</span>;
   }
 
-  const iconSrc =
-    cached?.dataUrl || (!inExtension ? getFaviconUrl(link.url) : '');
-
-  if (iconSrc && !imgFailed) {
+  if (iconSrc && !failed) {
     return (
       <img
         src={iconSrc}
         alt=""
         className="h-6 w-6 rounded-md object-contain"
         loading="lazy"
-        onError={() => setImgFailed(true)}
+        onError={onError}
       />
     );
   }

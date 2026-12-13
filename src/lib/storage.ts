@@ -140,20 +140,26 @@ let latestPendingLocalAssets: LocalAssets | null = null;
 
 export function saveLocalAssets(assets: LocalAssets): Promise<void> {
   latestPendingLocalAssets = assets;
-  localAssetsWriteQueue = localAssetsWriteQueue.then(async () => {
-    const toSave = latestPendingLocalAssets;
-    if (!toSave) return;
-    latestPendingLocalAssets = null;
-    if (hasChromeStorage()) {
-      await chrome.storage.local.set({ [LOCAL_KEY]: toSave });
-      return;
-    }
-    try {
-      window.localStorage.setItem(LOCAL_KEY, JSON.stringify(toSave));
-    } catch {
-      // Large base64 wallpapers might exceed browser localStorage (~5MB) outside Chrome extension
-    }
-  });
+  localAssetsWriteQueue = localAssetsWriteQueue
+    .catch(() => undefined)
+    .then(async () => {
+      const toSave = latestPendingLocalAssets;
+      if (!toSave) return;
+      latestPendingLocalAssets = null;
+      if (hasChromeStorage()) {
+        try {
+          await chrome.storage.local.set({ [LOCAL_KEY]: toSave });
+        } catch {
+          // Keep the write queue healthy if a single storage write fails
+        }
+        return;
+      }
+      try {
+        window.localStorage.setItem(LOCAL_KEY, JSON.stringify(toSave));
+      } catch {
+        // Large base64 wallpapers might exceed browser localStorage (~5MB) outside Chrome extension
+      }
+    });
   return localAssetsWriteQueue;
 }
 
