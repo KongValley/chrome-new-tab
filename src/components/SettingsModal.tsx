@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { version } from '../../package.json';
 import {
   Database,
@@ -127,6 +127,30 @@ function ToggleRow({
   );
 }
 
+function SettingsSlider({
+  label, min, max, value, onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const progress = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  return (
+    <input
+      type="range"
+      aria-label={label}
+      min={min}
+      max={max}
+      value={value}
+      onChange={(event) => onChange(event.target.valueAsNumber)}
+      className="settings-slider block w-full min-w-16 flex-1 cursor-pointer"
+      style={{ '--progress': progress } as CSSProperties}
+    />
+  );
+}
+
 function GreetingTypography({ data, onUpdateData }: Pick<SettingsModalProps, 'data' | 'onUpdateData'>) {
   const { greetingFont, greetingCustomFamily, greetingSize } = data.font;
   const update = (changes: Partial<FontSettings>) =>
@@ -151,14 +175,12 @@ function GreetingTypography({ data, onUpdateData }: Pick<SettingsModalProps, 'da
           </select>
           <label className="flex flex-1 items-center gap-2">
             <span className="shrink-0">字号</span>
-            <input
-              type="range"
-              aria-label="日期与问候语字号"
+            <SettingsSlider
+              label="日期与问候语字号"
               min={GREETING_SIZE.min}
               max={GREETING_SIZE.max}
               value={greetingSize ?? GREETING_SIZE.default}
-              onChange={(event) => update({ greetingSize: event.target.valueAsNumber })}
-              className="w-16 flex-1 accent-indigo-500 cursor-pointer"
+              onChange={(greetingSize) => update({ greetingSize })}
             />
             <span className="w-10 text-right tabular-nums">
               {greetingSize === null ? '自动' : `${greetingSize}px`}
@@ -708,21 +730,17 @@ export function SettingsModal({
                         <span>背景模糊</span>
                         <span className="tabular-nums">{data.wallpaper.blur}px</span>
                       </div>
-                      <input
-                        type="range"
+                      <SettingsSlider
+                        label="背景模糊"
                         min={0}
                         max={20}
                         value={data.wallpaper.blur}
-                        onChange={(e) =>
+                        onChange={(blur) =>
                           onUpdateData((prev) => ({
                             ...prev,
-                            wallpaper: {
-                              ...prev.wallpaper,
-                              blur: Number(e.target.value),
-                            },
+                            wallpaper: { ...prev.wallpaper, blur },
                           }))
                         }
-                        className="w-full accent-indigo-500"
                       />
                     </div>
                     <div>
@@ -730,21 +748,17 @@ export function SettingsModal({
                         <span>遮罩暗度</span>
                         <span className="tabular-nums">{data.wallpaper.dim}%</span>
                       </div>
-                      <input
-                        type="range"
+                      <SettingsSlider
+                        label="遮罩暗度"
                         min={0}
                         max={70}
                         value={data.wallpaper.dim}
-                        onChange={(e) =>
+                        onChange={(dim) =>
                           onUpdateData((prev) => ({
                             ...prev,
-                            wallpaper: {
-                              ...prev.wallpaper,
-                              dim: Number(e.target.value),
-                            },
+                            wallpaper: { ...prev.wallpaper, dim },
                           }))
                         }
-                        className="w-full accent-indigo-500"
                       />
                     </div>
                   </div>
@@ -1063,19 +1077,17 @@ export function SettingsModal({
                     <span className="text-[11px] text-zinc-400 shrink-0">
                       自定义
                     </span>
-                    <input
-                      type="range"
+                    <SettingsSlider
+                      label="界面字号比例"
                       min={75}
                       max={140}
-                      step={1}
                       value={data.font.scale}
-                      onChange={(e) =>
+                      onChange={(scale) =>
                         onUpdateData((prev) => ({
                           ...prev,
-                          font: { ...prev.font, scale: Number(e.target.value) },
+                          font: { ...prev.font, scale },
                         }))
                       }
-                      className="flex-1 accent-indigo-500"
                     />
                     <div className="flex items-center gap-1 shrink-0">
                       <input

@@ -153,6 +153,63 @@ body {
   background: rgba(113, 113, 122, 0.45);
 }
 
+@media (forced-colors: none) {
+  .settings-slider {
+    --track: #e4e5ed;
+    --fill: #6366f1;
+    --accent: #7055ed;
+    appearance: none;
+    height: 26px;
+    background: transparent;
+    outline: none;
+  }
+
+  .dark .settings-slider {
+    --track: #3c3d4b;
+    --fill: #818cf8;
+    --accent: #a18bff;
+  }
+
+  .settings-slider::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--fill), var(--accent)) no-repeat var(--track);
+    background-size: calc(8px + (100% - 16px) * var(--progress)) 100%;
+  }
+
+  .settings-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5.5px;
+    border: 3px solid var(--accent);
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 4px rgb(30 27 75 / 24%);
+  }
+
+  .settings-slider:hover::-webkit-slider-thumb,
+  .settings-slider:active::-webkit-slider-thumb {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent),
+                0 2px 5px rgb(30 27 75 / 24%);
+  }
+
+  .settings-slider:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--fill);
+    outline-offset: 3px;
+  }
+
+  .settings-slider:active::-webkit-slider-thumb {
+    border-width: 5px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-slider::-webkit-slider-thumb {
+      transition: box-shadow 150ms ease, border-width 120ms ease;
+    }
+  }
+}
+
 @keyframes fadeInScale {
   from {
     opacity: 0;
