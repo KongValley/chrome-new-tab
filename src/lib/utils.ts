@@ -47,6 +47,23 @@ export function uid(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function getTimePeriod(hour: number): string {
+  if (hour < 6) return '凌晨';
+  if (hour < 12) return '上午';
+  if (hour < 13) return '中午';
+  if (hour < 18) return '下午';
+  return '晚上';
+}
+
+export function formatShortTime(timestamp: number, use24Hour: boolean): string {
+  const date = new Date(timestamp);
+  const rawHours = date.getHours();
+  const displayHours = use24Hour ? rawHours : rawHours % 12 || 12;
+  const hh = String(displayHours).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return use24Hour ? `${hh}:${mm}` : `${getTimePeriod(rawHours)} ${hh}:${mm}`;
+}
+
 export function getGreeting(hour: number, userName: string): string {
   let base = '你好';
   if (hour >= 5 && hour < 11) base = '早上好';

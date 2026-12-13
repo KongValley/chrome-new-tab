@@ -8,13 +8,14 @@ import {
   X,
 } from 'lucide-react';
 import type { NoteItem, TodoItem } from '../types';
-import { uid } from '../lib/utils';
+import { formatShortTime, uid } from '../lib/utils';
 
 interface TodoNotesDrawerProps {
   open: boolean;
   onClose: () => void;
   todos: TodoItem[];
   notes: NoteItem[];
+  use24Hour: boolean;
   onChangeTodos: (todos: TodoItem[]) => void;
   onChangeNotes: (notes: NoteItem[]) => void;
 }
@@ -24,6 +25,7 @@ export function TodoNotesDrawer({
   onClose,
   todos,
   notes,
+  use24Hour,
   onChangeTodos,
   onChangeNotes,
 }: TodoNotesDrawerProps) {
@@ -307,11 +309,7 @@ export function TodoNotesDrawer({
                 <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
                   <span>{currentNote.content.length} 字</span>
                   <span>
-                    已保存 ·{' '}
-                    {new Date(currentNote.updatedAt).toLocaleTimeString('zh-CN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    已保存 · {formatShortTime(currentNote.updatedAt, use24Hour)}
                   </span>
                 </div>
               </div>

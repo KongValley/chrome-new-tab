@@ -411,6 +411,7 @@ export const DEFAULT_APP_DATA: AppData = {
     showWeatherEffects: true,
     showPomodoro: true,
     showTodoButton: true,
+    showPendingTodos: true,
     openLinksInNewTab: false,
     compactLinks: false,
   },

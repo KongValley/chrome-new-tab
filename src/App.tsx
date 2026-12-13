@@ -29,6 +29,7 @@ import { SearchBar } from './components/SearchBar';
 import { QuickLinks } from './components/QuickLinks';
 import { WeatherWidget } from './components/WeatherWidget';
 import { PomodoroWidget } from './components/PomodoroWidget';
+import { PendingTodosCard } from './components/PendingTodosCard';
 import { TodoNotesDrawer } from './components/TodoNotesDrawer';
 import { SettingsModal } from './components/SettingsModal';
 
@@ -303,8 +304,8 @@ export function App() {
       </header>
 
       {/* Center Minimalist Stage */}
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-10 overflow-y-auto thin-scroll">
-        <div className="flex w-full max-w-[720px] flex-col items-center gap-7 sm:gap-8">
+      <main className="relative z-10 flex flex-1 flex-col items-center px-5 pt-4 pb-10 overflow-y-auto thin-scroll">
+        <div className="my-auto flex w-full max-w-[720px] flex-col items-center gap-7 sm:gap-8">
           <ClockGreeting
             showClock={data.layout.showClock}
             showGreeting={data.layout.showGreeting}
@@ -332,6 +333,14 @@ export function App() {
               openInNewTab={data.layout.openLinksInNewTab}
               compact={data.layout.compactLinks}
               onChange={(links) => updateData((prev) => ({ ...prev, links }))}
+            />
+          )}
+
+          {data.layout.showTodoButton && data.layout.showPendingTodos && (
+            <PendingTodosCard
+              todos={data.todos}
+              onChangeTodos={(todos) => updateData((prev) => ({ ...prev, todos }))}
+              onOpenDrawer={() => setDrawerOpen(true)}
             />
           )}
         </div>
@@ -389,6 +398,7 @@ export function App() {
         onClose={() => setDrawerOpen(false)}
         todos={data.todos}
         notes={data.notes}
+        use24Hour={data.layout.use24Hour}
         onChangeTodos={(todos) => updateData((prev) => ({ ...prev, todos }))}
         onChangeNotes={(notes) => updateData((prev) => ({ ...prev, notes }))}
       />

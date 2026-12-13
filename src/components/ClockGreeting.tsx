@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getGreeting } from '../lib/utils';
+import { getGreeting, getTimePeriod } from '../lib/utils';
 
 interface ClockGreetingProps {
   showClock: boolean;
@@ -66,7 +66,7 @@ export function ClockGreeting({
   const hh = String(displayHours).padStart(2, '0');
   const mm = String(now.getMinutes()).padStart(2, '0');
   const ss = String(now.getSeconds()).padStart(2, '0');
-  const meridiem = !use24Hour ? (rawHours >= 12 ? 'PM' : 'AM') : '';
+  const timePeriod = !use24Hour ? getTimePeriod(rawHours) : '';
 
   const primaryTextClass = onPhotoBg
     ? 'text-white hero-on-photo'
@@ -78,7 +78,12 @@ export function ClockGreeting({
   return (
     <div className="flex max-w-full flex-col items-center select-none text-center">
       {showClock && (
-        <div className={`flex items-baseline gap-2 ${primaryTextClass}`}>
+        <div className={`flex items-baseline gap-2.5 sm:gap-3 ${primaryTextClass}`}>
+          {timePeriod && (
+            <span className="text-lg sm:text-xl font-medium tracking-wide opacity-75 shrink-0">
+              {timePeriod}
+            </span>
+          )}
           <time
             dateTime={now.toISOString()}
             className="font-clock tabular-nums text-[4.25rem] sm:text-[5.25rem] font-semibold leading-none tracking-[-0.04em]"
@@ -92,11 +97,6 @@ export function ClockGreeting({
               </span>
             )}
           </time>
-          {meridiem && (
-            <span className="text-sm font-medium tracking-widest opacity-60 uppercase">
-              {meridiem}
-            </span>
-          )}
         </div>
       )}
 

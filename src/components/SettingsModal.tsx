@@ -1157,16 +1157,48 @@ export function SettingsModal({
                       }))
                     }
                   />
-                  <ToggleRow
-                    label="24 小时制"
-                    checked={data.layout.use24Hour}
-                    onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, use24Hour: v },
-                      }))
-                    }
-                  />
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <div>
+                      <div className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                        时间制式
+                      </div>
+                      <div className="text-xs text-zinc-400 dark:text-zinc-500">
+                        12 小时制显示凌晨 / 上午 / 中午 / 下午 / 晚上提示
+                      </div>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="时间制式"
+                      className="flex shrink-0 items-center rounded-xl bg-black/[0.04] dark:bg-white/[0.06] p-0.5 text-xs font-medium"
+                    >
+                      {(
+                        [
+                          [true, '24 小时'],
+                          [false, '12 小时'],
+                        ] as const
+                      ).map(([is24, label]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          role="radio"
+                          aria-checked={data.layout.use24Hour === is24}
+                          onClick={() =>
+                            onUpdateData((p) => ({
+                              ...p,
+                              layout: { ...p.layout, use24Hour: is24 },
+                            }))
+                          }
+                          className={`rounded-[10px] px-2.5 py-1 transition-all cursor-pointer ${
+                            data.layout.use24Hour === is24
+                              ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
+                              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <ToggleRow
                     label="显示秒数"
                     checked={data.layout.showSeconds}
@@ -1256,6 +1288,17 @@ export function SettingsModal({
                       onUpdateData((p) => ({
                         ...p,
                         layout: { ...p.layout, showTodoButton: v },
+                      }))
+                    }
+                  />
+                  <ToggleRow
+                    label="有待办时常驻展示"
+                    hint="待办中存在未完成事项时，在主页直接展示以便快速查看与勾选"
+                    checked={data.layout.showPendingTodos}
+                    onChange={(v) =>
+                      onUpdateData((p) => ({
+                        ...p,
+                        layout: { ...p.layout, showPendingTodos: v },
                       }))
                     }
                   />

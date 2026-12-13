@@ -87,6 +87,7 @@ export interface LayoutSettings {
   showWeatherEffects: boolean;
   showPomodoro: boolean;
   showTodoButton: boolean;
+  showPendingTodos: boolean;
   openLinksInNewTab: boolean;
   compactLinks: boolean;
 }
