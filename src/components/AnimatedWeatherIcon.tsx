@@ -40,8 +40,8 @@ export function AnimatedWeatherIcon({
           <stop offset="1" stopColor="#ff941f" />
         </radialGradient>
         <linearGradient id={`${uid}-moon`} x2="0" y2="1">
-          <stop stopColor="#fff" />
-          <stop offset="1" stopColor="#96d5ff" />
+          <stop stopColor={cloudy ? '#fff4b8' : '#fff'} />
+          <stop offset="1" stopColor={cloudy ? '#ffb432' : '#96d5ff'} />
         </linearGradient>
         <linearGradient id={`${uid}-cloud`} x1=".3" x2=".5" y2="1">
           <stop stopColor={storm ? '#e5deff' : `var(--wx-${cloudPalette}-top)`} />
@@ -54,7 +54,7 @@ export function AnimatedWeatherIcon({
       </defs>
 
       {(clear || cloudy || fog) && (
-        <g transform={cloudy ? 'translate(11 0) scale(.65)' : fog ? 'translate(4 -1) scale(.75)' : undefined}>
+        <g transform={cloudy ? 'translate(10 -1) scale(.72)' : fog ? 'translate(4 -1) scale(.75)' : undefined}>
           <g className="dark:hidden">
             <circle cx="16" cy="16" r="10.5" fill="#ffbf24" opacity=".18" />
             <path
@@ -112,14 +112,14 @@ export function AnimatedWeatherIcon({
       ))}
 
       {!clear && !fog && (
-        <g transform={cloudy ? 'translate(-1 7)' : undefined}>
+        <g transform={cloudy ? 'translate(0 11) scale(.91)' : undefined}>
           <g className="weather-float">
             <path
               d="M8 18.5a5.5 5.5 0 0 1 .3-11 7.35 7.35 0 0 1 14 1.2 5 5 0 1 1 1.2 9.8Z"
               fill={`url(#${uid}-cloud)`}
               stroke={storm ? '#9895ef' : `var(--wx-${cloudPalette}-stroke)`}
-              strokeOpacity=".75"
-              strokeWidth="1.25"
+              strokeOpacity={cloudy ? 1 : 0.75}
+              strokeWidth={cloudy ? 1.5 : 1.25}
             />
             <path d="M10 9a5.6 5.6 0 0 1 8.3-3.5" stroke="#fff" strokeOpacity=".75" strokeWidth="1.6" />
           </g>

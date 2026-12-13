@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { version } from '../../package.json';
 import {
   Database,
   Download,
@@ -18,6 +19,7 @@ import {
 import type {
   AppData,
   ClockFontPresetId,
+  FontSettings,
   LocalAssets,
   ThemeMode,
   WallpaperType,
@@ -28,14 +30,19 @@ import {
   DEFAULT_APP_DATA,
   FONT_PRESETS,
   GRADIENT_PRESETS,
+  GREETING_SIZE,
   SOLID_PRESETS,
+  WALLPAPER_PATTERNS,
 } from '../lib/defaults';
 import { parseImport, serializeExport } from '../lib/storage';
-import { uid } from '../lib/utils';
+import { isDarkWallpaper, uid } from '../lib/utils';
+import { DateGreeting } from './ClockGreeting';
 import { SearchEngineIcon } from './SearchEngineIcon';
+import { WallpaperTexture } from './WallpaperTexture';
 
 interface SettingsModalProps {
   open: boolean;
+  isDark: boolean;
   onClose: () => void;
   data: AppData;
   localAssets: LocalAssets;
@@ -120,8 +127,74 @@ function ToggleRow({
   );
 }
 
+function GreetingTypography({ data, onUpdateData }: Pick<SettingsModalProps, 'data' | 'onUpdateData'>) {
+  const { greetingFont, greetingCustomFamily, greetingSize } = data.font;
+  const update = (changes: Partial<FontSettings>) =>
+    onUpdateData((prev) => ({ ...prev, font: { ...prev.font, ...changes } }));
+
+  return (
+    <fieldset className="min-w-0 space-y-2.5">
+      <legend className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+        日期与问候语
+      </legend>
+      <div className="rounded-xl border border-zinc-900/8 dark:border-white/8 bg-black/[0.02] dark:bg-white/[0.03] p-3 space-y-3">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-700 dark:text-zinc-200">
+          <select
+            aria-label="日期与问候语字体"
+            value={greetingFont}
+            onChange={(event) => update({ greetingFont: event.target.value as FontSettings['greetingFont'] })}
+            className="max-w-full cursor-pointer rounded-lg border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-2 py-1.5 focus:ring-2 focus:ring-indigo-500/35"
+          >
+            <option value="inherit">跟随全局</option>
+            {FONT_PRESETS.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            <option value="custom">自定义字体</option>
+          </select>
+          <label className="flex flex-1 items-center gap-2">
+            <span className="shrink-0">字号</span>
+            <input
+              type="range"
+              aria-label="日期与问候语字号"
+              min={GREETING_SIZE.min}
+              max={GREETING_SIZE.max}
+              value={greetingSize ?? GREETING_SIZE.default}
+              onChange={(event) => update({ greetingSize: event.target.valueAsNumber })}
+              className="w-16 flex-1 accent-indigo-500 cursor-pointer"
+            />
+            <span className="w-10 text-right tabular-nums">
+              {greetingSize === null ? '自动' : `${greetingSize}px`}
+            </span>
+          </label>
+          <button
+            type="button"
+            aria-label="重置日期与问候语字号"
+            disabled={greetingSize === null}
+            onClick={() => update({ greetingSize: null })}
+            className="text-indigo-600 dark:text-indigo-300 cursor-pointer hover:underline disabled:opacity-45 disabled:cursor-default"
+          >
+            重置
+          </button>
+        </div>
+        {greetingFont === 'custom' && (
+          <input
+            type="text"
+            aria-label="日期与问候语本机字体"
+            value={greetingCustomFamily}
+            onChange={(event) => update({ greetingCustomFamily: event.target.value })}
+            placeholder="输入本机字体名称，多个字体用英文逗号分隔"
+            className="w-full rounded-lg border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
+          />
+        )}
+        <div className="border-t border-zinc-900/8 dark:border-white/8 pt-3 text-zinc-700 dark:text-zinc-200">
+          <DateGreeting now={new Date()} userName={data.userName} />
+        </div>
+      </div>
+    </fieldset>
+  );
+}
+
 export function SettingsModal({
   open,
+  isDark,
   onClose,
   data,
   localAssets,
@@ -139,6 +212,12 @@ export function SettingsModal({
   const importFileRef = useRef<HTMLInputElement>(null);
 
   if (!open) return null;
+
+  const darkWallpaper = isDarkWallpaper(data.wallpaper, isDark);
+  const gradient = GRADIENT_PRESETS.find((item) => item.id === data.wallpaper.gradientId) ?? GRADIENT_PRESETS[0];
+  const patternBackground = data.wallpaper.type === 'solid'
+    ? data.wallpaper.solidColor
+    : isDark ? gradient.darkCss : gradient.lightCss;
 
   const handleUploadWallpaper = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -258,7 +337,7 @@ export function SettingsModal({
             ))}
           </div>
           <div className="px-2.5 py-1 text-[11px] text-zinc-400 dark:text-zinc-500">
-            Lumen Tab v1.0
+            Lumen Tab v{version}
           </div>
         </nav>
 
@@ -346,13 +425,41 @@ export function SettingsModal({
                   </div>
                 </div>
 
+                {(data.wallpaper.type === 'gradient' || data.wallpaper.type === 'solid') && (
+                  <fieldset>
+                    <legend className="mb-2.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                      背景图案
+                    </legend>
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                      {WALLPAPER_PATTERNS.map(({ id, name }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={data.wallpaper.pattern === id}
+                          onClick={() => onUpdateData((prev) => ({
+                            ...prev,
+                            wallpaper: { ...prev.wallpaper, pattern: id },
+                          }))}
+                          className="cursor-pointer rounded-xl border border-zinc-900/10 text-xs text-zinc-700 transition-colors hover:border-indigo-400 aria-pressed:border-indigo-500 aria-pressed:ring-2 aria-pressed:ring-indigo-500/25 dark:border-white/10 dark:text-zinc-200"
+                        >
+                          <span className="relative block h-9 overflow-hidden rounded-t-[11px]" style={{ background: patternBackground }}>
+                            <WallpaperTexture pattern={id} dark={darkWallpaper} preview />
+                          </span>
+                          <span className="block py-1">{name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+
                 {/* Gradient Picker */}
                 {data.wallpaper.type === 'gradient' && (
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {GRADIENT_PRESETS.map((g) => (
                       <button
                         key={g.id}
                         type="button"
+                        aria-pressed={data.wallpaper.gradientId === g.id}
                         onClick={() =>
                           onUpdateData((prev) => ({
                             ...prev,
@@ -366,8 +473,8 @@ export function SettingsModal({
                         }`}
                       >
                         <div
-                          className="h-14 w-full"
-                          style={{ backgroundImage: g.preview }}
+                          className="h-10 w-full"
+                          style={{ backgroundImage: isDark ? g.darkCss : g.lightCss }}
                         />
                         <div className="px-2.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200">
                           {g.name}
@@ -380,11 +487,12 @@ export function SettingsModal({
                 {/* Solid Color Picker */}
                 {data.wallpaper.type === 'solid' && (
                   <div className="space-y-3">
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {SOLID_PRESETS.map((s) => (
                         <button
                           key={s.id}
                           type="button"
+                          aria-pressed={data.wallpaper.solidColor === s.color}
                           onClick={() =>
                             onUpdateData((prev) => ({
                               ...prev,
@@ -890,6 +998,8 @@ export function SettingsModal({
                     </div>
                   )}
                 </div>
+
+                <GreetingTypography data={data} onUpdateData={onUpdateData} />
 
                 {/* Font Scale */}
                 <div className="space-y-3">

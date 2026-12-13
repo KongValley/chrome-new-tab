@@ -38,9 +38,9 @@
     --wx-fog: #cbd5e1;
     --wx-sun-ray: #fcd34d;
     --wx-lightning: #fde047;
-    --wx-softcloud-top: #ffffff;
-    --wx-softcloud-bot: #cbd5e1;
-    --wx-softcloud-stroke: #e2e8f0;
+    --wx-softcloud-top: #a5ddff;
+    --wx-softcloud-bot: #5789e8;
+    --wx-softcloud-stroke: #344d86;
   }
 
   html,
@@ -53,12 +53,28 @@
   }
 }
 
+body {
+  font-family: var(--font-sans);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
 .font-clock {
   font-family: var(--font-clock);
+}
+
+.date-greeting {
+  font-family: var(--font-greeting, var(--font-sans));
+  font-size: var(--greeting-size, 0.875rem);
+  line-height: 1.5;
+}
+
+@media (min-width: 40rem) {
+  .date-greeting {
+    font-size: var(--greeting-size, 15px);
+  }
 }
 
 /* Raycast / Arc frosted surface tokens */

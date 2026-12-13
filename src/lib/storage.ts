@@ -1,5 +1,5 @@
 import type { AppData, LocalAssets } from '../types';
-import { DEFAULT_APP_DATA } from './defaults';
+import { DEFAULT_APP_DATA, FONT_PRESETS, GREETING_SIZE } from './defaults';
 
 const SYNC_KEY = 'lumen_tab_data_v1';
 const LOCAL_KEY = 'lumen_tab_local_v1';
@@ -11,6 +11,7 @@ function mergeAppData(raw: Partial<AppData> | undefined): AppData {
   if (!raw || typeof raw !== 'object') {
     return structuredClone(DEFAULT_APP_DATA);
   }
+  const { greetingFont, greetingCustomFamily, greetingSize } = raw.font ?? {};
   return {
     ...DEFAULT_APP_DATA,
     ...raw,
@@ -29,6 +30,13 @@ function mergeAppData(raw: Partial<AppData> | undefined): AppData {
     font: {
       ...DEFAULT_APP_DATA.font,
       ...(raw.font ?? {}),
+      greetingFont: greetingFont && (greetingFont === 'custom' || FONT_PRESETS.some(({ id }) => id === greetingFont))
+        ? greetingFont
+        : 'inherit',
+      greetingCustomFamily: typeof greetingCustomFamily === 'string' ? greetingCustomFamily : '',
+      greetingSize: typeof greetingSize === 'number' && Number.isFinite(greetingSize)
+        ? Math.min(GREETING_SIZE.max, Math.max(GREETING_SIZE.min, Math.round(greetingSize)))
+        : null,
       scale: (() => {
         const s = (raw.font as { scale?: unknown } | undefined)?.scale;
         if (typeof s === 'number' && Number.isFinite(s)) {

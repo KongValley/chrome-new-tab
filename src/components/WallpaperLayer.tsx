@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { LocalAssets, WallpaperSettings } from '../types';
 import { CURATED_WALLPAPERS, GRADIENT_PRESETS } from '../lib/defaults';
+import { WallpaperTexture } from './WallpaperTexture';
 
 interface WallpaperLayerProps {
   wallpaper: WallpaperSettings;
@@ -124,16 +125,8 @@ export function WallpaperLayer({
       style={baseStyle}
       aria-hidden="true"
     >
-      {/* Subtle architectural noise/grid sheen for solid & gradient themes */}
-      {!photoUrl && (
-        <div
-          className="absolute inset-0 opacity-[0.035] dark:opacity-[0.045]"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
-            backgroundSize: '28px 28px',
-          }}
-        />
+      {(wallpaper.type === 'solid' || wallpaper.type === 'gradient') && (
+        <WallpaperTexture pattern={wallpaper.pattern} dark={isDark} />
       )}
 
       {/* Photographic wallpaper */}

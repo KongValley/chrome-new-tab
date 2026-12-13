@@ -8,9 +8,40 @@ interface ClockGreetingProps {
   use24Hour: boolean;
   userName: string;
   onPhotoBg: boolean;
+  darkWallpaper: boolean;
 }
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+interface DateGreetingProps {
+  now: Date;
+  userName: string;
+  showClock?: boolean;
+  showGreeting?: boolean;
+}
+
+export function DateGreeting({
+  now,
+  userName,
+  showClock = true,
+  showGreeting = true,
+}: DateGreetingProps) {
+  return (
+    <div className="date-greeting mx-auto flex w-fit max-w-full flex-wrap gap-x-6 overflow-x-clip text-center font-medium tracking-tight [overflow-wrap:anywhere]">
+      {showClock && (
+        <span className="min-w-0 grow">
+          {now.getMonth() + 1}月{now.getDate()}日 · {WEEKDAYS[now.getDay()]}
+        </span>
+      )}
+      {showGreeting && (
+        <span className="relative min-w-0 grow">
+          {showClock && <span aria-hidden="true" className="absolute -left-6 w-6 opacity-35">·</span>}
+          {getGreeting(now.getHours(), userName)}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function ClockGreeting({
   showClock,
@@ -19,6 +50,7 @@ export function ClockGreeting({
   use24Hour,
   userName,
   onPhotoBg,
+  darkWallpaper,
 }: ClockGreetingProps) {
   const [now, setNow] = useState(() => new Date());
 
@@ -36,20 +68,15 @@ export function ClockGreeting({
   const ss = String(now.getSeconds()).padStart(2, '0');
   const meridiem = !use24Hour ? (rawHours >= 12 ? 'PM' : 'AM') : '';
 
-  const month = now.getMonth() + 1;
-  const day = now.getDate();
-  const weekday = WEEKDAYS[now.getDay()];
-  const greeting = getGreeting(rawHours, userName);
-
   const primaryTextClass = onPhotoBg
     ? 'text-white hero-on-photo'
-    : 'text-zinc-900 dark:text-zinc-50';
+    : darkWallpaper ? 'text-zinc-50' : 'text-zinc-900';
   const secondaryTextClass = onPhotoBg
     ? 'text-white/80 hero-on-photo'
-    : 'text-zinc-500 dark:text-zinc-400';
+    : darkWallpaper ? 'text-zinc-300' : 'text-zinc-600';
 
   return (
-    <div className="flex flex-col items-center select-none text-center">
+    <div className="flex max-w-full flex-col items-center select-none text-center">
       {showClock && (
         <div className={`flex items-baseline gap-2 ${primaryTextClass}`}>
           <time
@@ -73,19 +100,9 @@ export function ClockGreeting({
         </div>
       )}
 
-      {(showClock || showGreeting) && (
-        <div
-          className={`mt-2.5 flex items-center gap-2.5 text-sm sm:text-[15px] font-medium tracking-tight ${secondaryTextClass}`}
-        >
-          {showClock && (
-            <span>
-              {month}月{day}日 · {weekday}
-            </span>
-          )}
-          {showClock && showGreeting && <span className="opacity-35">·</span>}
-          {showGreeting && <span>{greeting}</span>}
-        </div>
-      )}
+      <div className={`mt-2.5 max-w-full ${secondaryTextClass}`}>
+        <DateGreeting now={now} userName={userName} showClock={showClock} showGreeting={showGreeting} />
+      </div>
     </div>
   );
 }

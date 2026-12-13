@@ -1,3 +1,14 @@
+import type { WallpaperSettings } from '../types';
+
+export function isDarkWallpaper(wallpaper: WallpaperSettings, darkTheme: boolean) {
+  if (wallpaper.type !== 'solid') return darkTheme;
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const channel = parseInt(wallpaper.solidColor.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722 < 0.18;
+}
+
 export function normalizeUrl(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return '';

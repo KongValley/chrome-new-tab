@@ -2,6 +2,8 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 
 export type WallpaperType = 'solid' | 'gradient' | 'online' | 'local';
 
+export type WallpaperPattern = 'none' | 'dots' | 'grid' | 'stars' | 'waves' | 'hills';
+
 export type FontPresetId = 'system' | 'modern' | 'serif' | 'mono' | 'rounded' | 'custom';
 
 export type ClockFontPresetId = 'inherit' | 'modern' | 'serif' | 'mono' | 'custom';
@@ -11,6 +13,9 @@ export interface FontSettings {
   customFamily: string;
   clockFont: ClockFontPresetId;
   clockCustomFamily: string;
+  greetingFont: FontPresetId | 'inherit';
+  greetingCustomFamily: string;
+  greetingSize: number | null;
   scale: number; // Percentage, e.g. 75 - 140
 }
 
@@ -63,6 +68,7 @@ export interface WallpaperSettings {
   type: WallpaperType;
   solidColor: string;
   gradientId: string;
+  pattern: WallpaperPattern;
   onlineSource: 'curated' | 'bing';
   onlineIndex: number;
   customOnlineUrl: string;

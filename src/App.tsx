@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AppData, LocalAssets } from './types';
+import { isDarkWallpaper } from './lib/utils';
 import {
   CURATED_WALLPAPERS,
   DEFAULT_APP_DATA,
@@ -92,7 +93,6 @@ export function App() {
     document.documentElement.classList.toggle('dark', isDark);
   }, [isDark]);
 
-  // Apply configurable typography (global font, clock font, and scale)
   useEffect(() => {
     const root = document.documentElement;
     const globalStack = resolveFontStack(
@@ -106,6 +106,16 @@ export function App() {
     );
     root.style.setProperty('--font-sans', globalStack);
     root.style.setProperty('--font-clock', clockStack);
+    root.style.setProperty('--font-greeting', resolveFontStack(
+      data.font.greetingFont,
+      data.font.greetingCustomFamily,
+      globalStack,
+    ));
+    if (data.font.greetingSize === null) {
+      root.style.removeProperty('--greeting-size');
+    } else {
+      root.style.setProperty('--greeting-size', `${data.font.greetingSize}px`);
+    }
     const pct = Math.min(140, Math.max(75, Number(data.font.scale) || 100));
     root.style.fontSize = `${pct}%`;
   }, [data.font]);
@@ -179,6 +189,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [data.layout.showPomodoro, data.layout.showTodoButton, data.layout.showWeather]);
 
+  const darkWallpaper = isDarkWallpaper(data.wallpaper, isDark);
   const onPhotoBg =
     data.wallpaper.type === 'online' ||
     (data.wallpaper.type === 'local' && Boolean(localAssets.localWallpaperDataUrl));
@@ -211,7 +222,7 @@ export function App() {
     >
       <WallpaperLayer
         wallpaper={data.wallpaper}
-        isDark={isDark}
+        isDark={darkWallpaper}
         localAssets={localAssets}
         onUpdateLocalAssets={updateLocalAssets}
         onCaptionChange={setWallpaperCaption}
@@ -301,6 +312,7 @@ export function App() {
             use24Hour={data.layout.use24Hour}
             userName={data.userName}
             onPhotoBg={onPhotoBg}
+            darkWallpaper={darkWallpaper}
           />
 
           {data.layout.showSearch && (
@@ -359,7 +371,7 @@ export function App() {
           className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-opacity opacity-70 hover:opacity-100 cursor-pointer ${
             onPhotoBg
               ? 'text-white hero-on-photo'
-              : 'text-zinc-500 dark:text-zinc-400'
+              : darkWallpaper ? 'text-zinc-400' : 'text-zinc-600'
           }`}
           title="键盘快捷键 (?)"
         >
@@ -383,6 +395,7 @@ export function App() {
 
       <SettingsModal
         open={settingsOpen}
+        isDark={isDark}
         onClose={() => setSettingsOpen(false)}
         data={data}
         localAssets={localAssets}

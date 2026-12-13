@@ -10,6 +10,15 @@ const colors: Record<WeatherKind, string> = {
   storm: 'text-indigo-600 dark:text-violet-400',
 };
 
+const horizon: Record<WeatherKind, string> = {
+  sun: 'text-amber-300 dark:text-cyan-400',
+  cloud: 'text-amber-300 dark:text-fuchsia-400',
+  fog: 'text-orange-200 dark:text-slate-300',
+  rain: 'text-teal-300 dark:text-teal-400',
+  snow: 'text-indigo-300 dark:text-indigo-400',
+  storm: 'text-violet-400 dark:text-violet-500',
+};
+
 export function WeatherScene({ code, windSpeed }: { code: number; windSpeed: number }) {
   const uid = useId();
   const { kind } = describeWeather(code);
@@ -35,10 +44,15 @@ export function WeatherScene({ code, windSpeed }: { code: number; windSpeed: num
           <stop offset=".29" stopColor="currentColor" stopOpacity="0" />
           <stop offset="1" stopColor="currentColor" stopOpacity=".85" />
         </linearGradient>
+        <radialGradient id={`${uid}-horizon`} className={horizon[kind]}>
+          <stop stopColor="currentColor" stopOpacity=".23" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </radialGradient>
         <path id={`${uid}-pine`} d="M0 0l-3 8h1.5L-5 14h2l-4 7H7l-4-7h2L1.5 8H3Z" />
       </defs>
       <path d="M0 0H320V104H0Z" fill={`url(#${uid}-sky)`} />
-      {kind === 'sun' && (
+      <ellipse cx="204" cy="75" rx="110" ry="42" fill={`url(#${uid}-horizon)`} />
+      {(kind === 'sun' || kind === 'cloud') && (
         <g className="hidden dark:block" fill="#e0f2fe">
           {[[145, 33], [168, 56], [181, 17], [226, 12], [252, 48], [279, 56]].map(
             ([left, top], index) => (
