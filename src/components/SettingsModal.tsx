@@ -1220,6 +1220,17 @@ export function SettingsModal({
                     }
                   />
                   <ToggleRow
+                    label="显示搜索建议"
+                    hint="输入关键词时自动联想搜索词，支持方向键选择与一键填入"
+                    checked={data.layout.showSearchSuggestions}
+                    onChange={(v) =>
+                      onUpdateData((p) => ({
+                        ...p,
+                        layout: { ...p.layout, showSearchSuggestions: v },
+                      }))
+                    }
+                  />
+                  <ToggleRow
                     label="显示常用网站网格"
                     checked={data.layout.showLinks}
                     onChange={(v) =>

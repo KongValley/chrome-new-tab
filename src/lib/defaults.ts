@@ -406,6 +406,7 @@ export const DEFAULT_APP_DATA: AppData = {
     showSeconds: false,
     use24Hour: true,
     showSearch: true,
+    showSearchSuggestions: true,
     showLinks: true,
     showWeather: true,
     showWeatherEffects: true,

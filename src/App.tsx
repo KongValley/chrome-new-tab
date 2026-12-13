@@ -320,6 +320,7 @@ export function App() {
             <SearchBar
               engines={data.searchEngines}
               activeEngineId={data.activeEngineId}
+              showSuggestions={data.layout.showSearchSuggestions}
               onSelectEngine={(activeEngineId) =>
                 updateData((prev) => ({ ...prev, activeEngineId }))
               }

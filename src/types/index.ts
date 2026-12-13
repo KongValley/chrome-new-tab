@@ -82,6 +82,7 @@ export interface LayoutSettings {
   showSeconds: boolean;
   use24Hour: boolean;
   showSearch: boolean;
+  showSearchSuggestions: boolean;
   showLinks: boolean;
   showWeather: boolean;
   showWeatherEffects: boolean;
