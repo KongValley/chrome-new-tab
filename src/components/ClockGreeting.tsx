@@ -89,7 +89,15 @@ export function ClockGreeting({
             className="font-clock tabular-nums text-[4.25rem] sm:text-[5.25rem] font-semibold leading-none tracking-[-0.04em]"
           >
             {hh}
-            <span className="opacity-45 mx-0.5">:</span>
+            <span className="sr-only">:</span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 12 36"
+              className="mx-[0.06em] inline-block h-[1cap] w-[0.34cap] align-baseline opacity-45"
+            >
+              <circle cx="6" cy="10.5" r="4" fill="currentColor" />
+              <circle cx="6" cy="25.5" r="4" fill="currentColor" />
+            </svg>
             {mm}
             {showSeconds && (
               <span className="text-[2rem] sm:text-[2.35rem] font-normal opacity-55 ml-1.5">
