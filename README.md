@@ -21,12 +21,12 @@
 
 ### 方式一：直接下载 Release 安装（推荐）
 
-1. 前往 [Releases](../../releases/latest) 下载 `lumen-tab-v1.4.1.zip` 并解压。
+1. 前往 [Releases](../../releases/latest) 下载 `lumen-tab-v1.4.2.zip` 并解压。
 2. 打开 Chrome 访问 `chrome://extensions/`。
 3. 开启右上角 **开发者模式**。
 4. 点击 **加载已解压的扩展程序**，选择解压后的文件夹即可。
 
-安装后也可以点击 Chrome 工具栏中的 Lumen Tab 图标，在当前窗口打开新标签页。更新时将新版解压到原安装目录，再到 `chrome://extensions/` 重新加载扩展即可。
+安装后也可以点击 Chrome 工具栏中的 Lumen Tab 图标，在当前窗口打开新标签页。更新时将新版解压覆盖到原安装目录，再到 `chrome://extensions/` 重新加载扩展即可保留全部本地与云端设置。扩展已在 `manifest.json` 中固定公钥 `key`（固定扩展 ID），多设备间也可正常使用 Chrome 云端同步（首次从 `v1.4.1` 及更早版本升级时扩展 ID 会变更一次，建议先在设置中导出 JSON 备份）。
 
 ### 方式二：本地源码构建
 
