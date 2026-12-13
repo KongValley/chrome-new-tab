@@ -1,13 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
-import type { QuickLink } from '../types';
+import type { CachedFavicon, QuickLink } from '../types';
 import { getDomain, getFaviconUrl, normalizeUrl, uid } from '../lib/utils';
+import {
+  getFaviconCacheKey,
+  hasChromeFaviconApi,
+  resolveLinkFavicon,
+} from '../lib/favicon';
 
 interface QuickLinksProps {
   links: QuickLink[];
   openInNewTab: boolean;
   compact: boolean;
   showAddButton: boolean;
+  hydrated: boolean;
+  faviconCache?: Record<string, CachedFavicon>;
+  onCacheFavicon: (key: string, entry: CachedFavicon) => void;
   onChange: (links: QuickLink[]) => void;
 }
 
@@ -22,18 +30,58 @@ const ACCENT_SWATCHES = [
   '#EC4899',
 ];
 
-function LinkTileIcon({ link }: { link: QuickLink }) {
+function LinkTileIcon({
+  link,
+  hydrated,
+  cached,
+  onCacheFavicon,
+}: {
+  link: QuickLink;
+  hydrated: boolean;
+  cached?: CachedFavicon;
+  onCacheFavicon: (key: string, entry: CachedFavicon) => void;
+}) {
   const [imgFailed, setImgFailed] = useState(false);
-  const favicon = getFaviconUrl(link.url);
+  const emoji = link.emoji?.trim();
+  const cacheKey = getFaviconCacheKey(link.url);
+  const inExtension = hasChromeFaviconApi();
 
-  if (link.emoji?.trim()) {
-    return <span className="text-xl leading-none">{link.emoji.trim()}</span>;
+  useEffect(() => {
+    setImgFailed(false);
+  }, [link.url, cached?.dataUrl]);
+
+  useEffect(() => {
+    if (!hydrated || emoji || !cacheKey || !inExtension) return;
+    let cancelled = false;
+    void resolveLinkFavicon(link.url, cached).then((resolved) => {
+      if (cancelled || !resolved) return;
+      onCacheFavicon(cacheKey, resolved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hydrated,
+    emoji,
+    cacheKey,
+    inExtension,
+    link.url,
+    cached?.source,
+    cached?.updatedAt,
+    onCacheFavicon,
+  ]);
+
+  if (emoji) {
+    return <span className="text-xl leading-none">{emoji}</span>;
   }
 
-  if (favicon && !imgFailed) {
+  const iconSrc =
+    cached?.dataUrl || (!inExtension ? getFaviconUrl(link.url) : '');
+
+  if (iconSrc && !imgFailed) {
     return (
       <img
-        src={favicon}
+        src={iconSrc}
         alt=""
         className="h-6 w-6 rounded-md object-contain"
         loading="lazy"
@@ -58,6 +106,9 @@ export function QuickLinks({
   openInNewTab,
   compact,
   showAddButton,
+  hydrated,
+  faviconCache,
+  onCacheFavicon,
   onChange,
 }: QuickLinksProps) {
   const [dragId, setDragId] = useState<string | null>(null);
@@ -140,13 +191,15 @@ export function QuickLinks({
 
   if (links.length === 0 && !showAddButton) return null;
 
+  const tileWidthClass = compact
+    ? 'w-[calc((100%-1.875rem)/4-0.5px)] sm:w-[calc((100%-3.125rem)/6-0.5px)]'
+    : 'w-[calc((100%-2.25rem)/4-0.5px)] sm:w-[calc((100%-3rem)/5-0.5px)]';
+
   return (
     <>
       <div
-        className={`w-full max-w-[680px] grid ${
-          compact
-            ? 'grid-cols-4 sm:grid-cols-6 gap-2.5'
-            : 'grid-cols-4 sm:grid-cols-5 gap-3'
+        className={`w-full max-w-[680px] flex flex-wrap justify-center ${
+          compact ? 'gap-2.5' : 'gap-3'
         }`}
       >
         {links.map((link) => (
@@ -157,18 +210,23 @@ export function QuickLinks({
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => handleDrop(link.id)}
             onDragEnd={() => setDragId(null)}
-            className={`group relative ${dragId === link.id ? 'opacity-40' : ''}`}
+            className={`group relative ${tileWidthClass} ${dragId === link.id ? 'opacity-40' : ''}`}
           >
             <a
               href={link.url}
               target={openInNewTab ? '_blank' : '_self'}
               rel={openInNewTab ? 'noopener noreferrer' : undefined}
-              className={`glass-surface flex flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-400/35 dark:hover:border-white/20 ${
+              className={`glass-surface flex h-full flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-400/35 dark:hover:border-white/20 ${
                 compact ? 'py-3 px-2 gap-1.5' : 'py-3.5 px-2.5 gap-2'
               }`}
             >
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-black/[0.04] dark:bg-white/[0.06]">
-                <LinkTileIcon link={link} />
+                <LinkTileIcon
+                  link={link}
+                  hydrated={hydrated}
+                  cached={faviconCache?.[getFaviconCacheKey(link.url)]}
+                  onCacheFavicon={onCacheFavicon}
+                />
               </div>
               <span className="max-w-full truncate text-xs font-medium text-zinc-700 dark:text-zinc-200">
                 {link.title}
@@ -208,7 +266,7 @@ export function QuickLinks({
           <button
             type="button"
             onClick={openAdd}
-            className={`flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-900/15 dark:border-white/15 bg-white/30 dark:bg-white/[0.03] hover:bg-white/55 dark:hover:bg-white/[0.07] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all cursor-pointer ${
+            className={`${tileWidthClass} flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-900/15 dark:border-white/15 bg-white/30 dark:bg-white/[0.03] hover:bg-white/55 dark:hover:bg-white/[0.07] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all cursor-pointer ${
               compact ? 'py-3 px-2 gap-1.5' : 'py-3.5 px-2.5 gap-2'
             }`}
           >

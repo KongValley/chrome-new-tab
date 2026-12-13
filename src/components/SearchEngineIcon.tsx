@@ -1,11 +1,28 @@
-import { useState } from 'react';
-import type { SearchEngine } from '../types';
-import { getFaviconUrl } from '../lib/utils';
+import { useEffect, useState } from 'react';
+import type { CachedFavicon, SearchEngine } from '../types';
+import { getFaviconUrl, normalizeUrl } from '../lib/utils';
+import {
+  getFaviconCacheKey,
+  hasChromeFaviconApi,
+  resolveLinkFavicon,
+} from '../lib/favicon';
 
 interface SearchEngineIconProps {
   engine?: SearchEngine;
   size?: number;
   className?: string;
+  hydrated?: boolean;
+  faviconCache?: Record<string, CachedFavicon>;
+  onCacheFavicon?: (key: string, entry: CachedFavicon) => void;
+}
+
+function getEngineOriginUrl(urlTemplate: string): string {
+  const cleaned = urlTemplate.replace('{query}', '');
+  try {
+    return `${new URL(normalizeUrl(cleaned)).origin}/`;
+  } catch {
+    return cleaned;
+  }
 }
 
 function detectBrand(engine?: SearchEngine): string | null {
@@ -25,9 +42,50 @@ export function SearchEngineIcon({
   engine,
   size = 16,
   className = '',
+  hydrated = true,
+  faviconCache,
+  onCacheFavicon,
 }: SearchEngineIconProps) {
   const [faviconError, setFaviconError] = useState(false);
   const brand = detectBrand(engine);
+  const siteUrl = !brand && engine ? getEngineOriginUrl(engine.urlTemplate) : '';
+  const cacheKey = siteUrl ? getFaviconCacheKey(siteUrl) : '';
+  const cached = cacheKey ? faviconCache?.[cacheKey] : undefined;
+  const inExtension = hasChromeFaviconApi();
+
+  useEffect(() => {
+    setFaviconError(false);
+  }, [siteUrl, cached?.dataUrl]);
+
+  useEffect(() => {
+    if (
+      brand ||
+      !hydrated ||
+      !siteUrl ||
+      !cacheKey ||
+      !inExtension ||
+      !onCacheFavicon
+    ) {
+      return;
+    }
+    let cancelled = false;
+    void resolveLinkFavicon(siteUrl, cached).then((resolved) => {
+      if (cancelled || !resolved) return;
+      onCacheFavicon(cacheKey, resolved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    brand,
+    hydrated,
+    siteUrl,
+    cacheKey,
+    inExtension,
+    cached?.source,
+    cached?.updatedAt,
+    onCacheFavicon,
+  ]);
 
   if (brand === 'google') {
     return (
@@ -163,10 +221,9 @@ export function SearchEngineIcon({
     );
   }
 
-  // Custom search engine: try favicon first, then accent monogram
-  const faviconUrl = engine
-    ? getFaviconUrl(engine.urlTemplate.replace('{query}', ''))
-    : '';
+  // Custom search engine: prefer local cached/native favicon, then accent monogram
+  const faviconUrl =
+    cached?.dataUrl || (!inExtension && siteUrl ? getFaviconUrl(siteUrl) : '');
 
   if (faviconUrl && !faviconError) {
     return (

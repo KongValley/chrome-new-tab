@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type {
   AppData,
+  CachedFavicon,
   ClockFontPresetId,
   FontSettings,
   LocalAssets,
@@ -43,11 +44,13 @@ import { WallpaperTexture } from './WallpaperTexture';
 interface SettingsModalProps {
   open: boolean;
   isDark: boolean;
+  hydrated: boolean;
   onClose: () => void;
   data: AppData;
   localAssets: LocalAssets;
   onUpdateData: (updater: (prev: AppData) => AppData) => void;
   onUpdateLocalAssets: (updater: (prev: LocalAssets) => LocalAssets) => void;
+  onCacheFavicon: (key: string, entry: CachedFavicon) => void;
   onNotify: (message: string) => void;
 }
 
@@ -217,11 +220,13 @@ function GreetingTypography({ data, onUpdateData }: Pick<SettingsModalProps, 'da
 export function SettingsModal({
   open,
   isDark,
+  hydrated,
   onClose,
   data,
   localAssets,
   onUpdateData,
   onUpdateLocalAssets,
+  onCacheFavicon,
   onNotify,
 }: SettingsModalProps) {
   const [section, setSection] = useState<Section>('appearance');
@@ -1377,7 +1382,13 @@ export function SettingsModal({
                     >
                       <div className="min-w-0 flex-1 flex items-center gap-3">
                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black/[0.04] dark:bg-white/[0.06]">
-                          <SearchEngineIcon engine={eng} size={18} />
+                          <SearchEngineIcon
+                            engine={eng}
+                            size={18}
+                            hydrated={hydrated}
+                            faviconCache={localAssets.faviconCache}
+                            onCacheFavicon={onCacheFavicon}
+                          />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">

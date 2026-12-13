@@ -135,16 +135,26 @@ export async function loadLocalAssets(): Promise<LocalAssets> {
   return fallback;
 }
 
-export async function saveLocalAssets(assets: LocalAssets): Promise<void> {
-  if (hasChromeStorage()) {
-    await chrome.storage.local.set({ [LOCAL_KEY]: assets });
-    return;
-  }
-  try {
-    window.localStorage.setItem(LOCAL_KEY, JSON.stringify(assets));
-  } catch {
-    // Large base64 wallpapers might exceed browser localStorage (~5MB) outside Chrome extension
-  }
+let localAssetsWriteQueue: Promise<void> = Promise.resolve();
+let latestPendingLocalAssets: LocalAssets | null = null;
+
+export function saveLocalAssets(assets: LocalAssets): Promise<void> {
+  latestPendingLocalAssets = assets;
+  localAssetsWriteQueue = localAssetsWriteQueue.then(async () => {
+    const toSave = latestPendingLocalAssets;
+    if (!toSave) return;
+    latestPendingLocalAssets = null;
+    if (hasChromeStorage()) {
+      await chrome.storage.local.set({ [LOCAL_KEY]: toSave });
+      return;
+    }
+    try {
+      window.localStorage.setItem(LOCAL_KEY, JSON.stringify(toSave));
+    } catch {
+      // Large base64 wallpapers might exceed browser localStorage (~5MB) outside Chrome extension
+    }
+  });
+  return localAssetsWriteQueue;
 }
 
 export function subscribeAppDataChanges(callback: (data: AppData) => void): () => void {

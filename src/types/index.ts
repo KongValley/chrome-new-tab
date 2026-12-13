@@ -110,6 +110,12 @@ export interface AppData {
   layout: LayoutSettings;
 }
 
+export interface CachedFavicon {
+  dataUrl: string;
+  source: 'chrome' | 'remote';
+  updatedAt: number;
+}
+
 export interface LocalAssets {
   localWallpaperDataUrl: string | null;
   bingWallpaperCache?: {
@@ -132,4 +138,5 @@ export interface LocalAssets {
       tempMin: number;
     }>;
   };
+  faviconCache?: Record<string, CachedFavicon>;
 }

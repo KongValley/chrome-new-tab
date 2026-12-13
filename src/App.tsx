@@ -8,8 +8,9 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import type { AppData, LocalAssets } from './types';
+import type { AppData, CachedFavicon, LocalAssets } from './types';
 import { isDarkWallpaper } from './lib/utils';
+import { pruneFaviconCache } from './lib/favicon';
 import {
   CURATED_WALLPAPERS,
   DEFAULT_APP_DATA,
@@ -138,6 +139,19 @@ export function App() {
       });
     },
     [],
+  );
+
+  const handleCacheFavicon = useCallback(
+    (key: string, entry: CachedFavicon) => {
+      updateLocalAssets((prev) => ({
+        ...prev,
+        faviconCache: pruneFaviconCache({
+          ...(prev.faviconCache ?? {}),
+          [key]: entry,
+        }),
+      }));
+    },
+    [updateLocalAssets],
   );
 
   // Global keyboard shortcuts
@@ -321,6 +335,9 @@ export function App() {
               engines={data.searchEngines}
               activeEngineId={data.activeEngineId}
               showSuggestions={data.layout.showSearchSuggestions}
+              hydrated={hydrated}
+              faviconCache={localAssets.faviconCache}
+              onCacheFavicon={handleCacheFavicon}
               onSelectEngine={(activeEngineId) =>
                 updateData((prev) => ({ ...prev, activeEngineId }))
               }
@@ -334,6 +351,9 @@ export function App() {
               openInNewTab={data.layout.openLinksInNewTab}
               compact={data.layout.compactLinks}
               showAddButton={data.layout.showAddLinkButton}
+              hydrated={hydrated}
+              faviconCache={localAssets.faviconCache}
+              onCacheFavicon={handleCacheFavicon}
               onChange={(links) => updateData((prev) => ({ ...prev, links }))}
             />
           )}
@@ -408,11 +428,13 @@ export function App() {
       <SettingsModal
         open={settingsOpen}
         isDark={isDark}
+        hydrated={hydrated}
         onClose={() => setSettingsOpen(false)}
         data={data}
         localAssets={localAssets}
         onUpdateData={updateData}
         onUpdateLocalAssets={updateLocalAssets}
+        onCacheFavicon={handleCacheFavicon}
         onNotify={notify}
       />
 

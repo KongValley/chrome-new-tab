@@ -6,7 +6,7 @@ import {
   Globe,
   Search,
 } from 'lucide-react';
-import type { SearchEngine } from '../types';
+import type { CachedFavicon, SearchEngine } from '../types';
 import { looksLikeUrl, normalizeUrl } from '../lib/utils';
 import {
   fetchSearchSuggestions,
@@ -18,6 +18,9 @@ interface SearchBarProps {
   engines: SearchEngine[];
   activeEngineId: string;
   showSuggestions: boolean;
+  hydrated: boolean;
+  faviconCache?: Record<string, CachedFavicon>;
+  onCacheFavicon: (key: string, entry: CachedFavicon) => void;
   onSelectEngine: (id: string) => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
 }
@@ -73,6 +76,9 @@ export function SearchBar({
   engines,
   activeEngineId,
   showSuggestions,
+  hydrated,
+  faviconCache,
+  onCacheFavicon,
   onSelectEngine,
   inputRef,
 }: SearchBarProps) {
@@ -307,7 +313,13 @@ export function SearchBar({
           {isDirectUrl ? (
             <Globe className="h-4 w-4 text-indigo-500 dark:text-indigo-400 shrink-0" />
           ) : (
-            <SearchEngineIcon engine={effectiveEngine} size={16} />
+            <SearchEngineIcon
+              engine={effectiveEngine}
+              size={16}
+              hydrated={hydrated}
+              faviconCache={faviconCache}
+              onCacheFavicon={onCacheFavicon}
+            />
           )}
           <span className="max-w-[76px] truncate">
             {isDirectUrl ? '网址' : effectiveEngine?.name}
@@ -496,7 +508,13 @@ export function SearchBar({
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <SearchEngineIcon engine={engine} size={16} />
+                    <SearchEngineIcon
+                      engine={engine}
+                      size={16}
+                      hydrated={hydrated}
+                      faviconCache={faviconCache}
+                      onCacheFavicon={onCacheFavicon}
+                    />
                     <span>{engine.name}</span>
                   </span>
                   <kbd className="rounded border border-zinc-900/10 dark:border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 dark:text-zinc-500">
