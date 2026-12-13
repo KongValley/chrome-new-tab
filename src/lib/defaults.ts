@@ -408,6 +408,7 @@ export const DEFAULT_APP_DATA: AppData = {
     showSearch: true,
     showSearchSuggestions: true,
     showLinks: true,
+    showAddLinkButton: true,
     showWeather: true,
     showWeatherEffects: true,
     showPomodoro: true,

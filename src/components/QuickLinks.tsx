@@ -7,6 +7,7 @@ interface QuickLinksProps {
   links: QuickLink[];
   openInNewTab: boolean;
   compact: boolean;
+  showAddButton: boolean;
   onChange: (links: QuickLink[]) => void;
 }
 
@@ -56,6 +57,7 @@ export function QuickLinks({
   links,
   openInNewTab,
   compact,
+  showAddButton,
   onChange,
 }: QuickLinksProps) {
   const [dragId, setDragId] = useState<string | null>(null);
@@ -136,6 +138,8 @@ export function QuickLinks({
     setDragId(null);
   };
 
+  if (links.length === 0 && !showAddButton) return null;
+
   return (
     <>
       <div
@@ -200,18 +204,20 @@ export function QuickLinks({
         ))}
 
         {/* Add button */}
-        <button
-          type="button"
-          onClick={openAdd}
-          className={`flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-900/15 dark:border-white/15 bg-white/30 dark:bg-white/[0.03] hover:bg-white/55 dark:hover:bg-white/[0.07] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all cursor-pointer ${
-            compact ? 'py-3 px-2 gap-1.5' : 'py-3.5 px-2.5 gap-2'
-          }`}
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl">
-            <Plus className="h-5 w-5" />
-          </div>
-          <span className="text-xs font-medium">添加</span>
-        </button>
+        {showAddButton && (
+          <button
+            type="button"
+            onClick={openAdd}
+            className={`flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-900/15 dark:border-white/15 bg-white/30 dark:bg-white/[0.03] hover:bg-white/55 dark:hover:bg-white/[0.07] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all cursor-pointer ${
+              compact ? 'py-3 px-2 gap-1.5' : 'py-3.5 px-2.5 gap-2'
+            }`}
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl">
+              <Plus className="h-5 w-5" />
+            </div>
+            <span className="text-xs font-medium">添加</span>
+          </button>
+        )}
       </div>
 
       {/* Add / Edit Modal */}

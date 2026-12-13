@@ -84,6 +84,7 @@ export interface LayoutSettings {
   showSearch: boolean;
   showSearchSuggestions: boolean;
   showLinks: boolean;
+  showAddLinkButton: boolean;
   showWeather: boolean;
   showWeatherEffects: boolean;
   showPomodoro: boolean;

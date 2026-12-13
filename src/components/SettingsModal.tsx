@@ -1241,6 +1241,17 @@ export function SettingsModal({
                     }
                   />
                   <ToggleRow
+                    label="显示添加快捷方式按钮"
+                    hint="关闭后隐藏常用网站末尾的「+ 添加」卡片，界面更简洁"
+                    checked={data.layout.showAddLinkButton}
+                    onChange={(v) =>
+                      onUpdateData((p) => ({
+                        ...p,
+                        layout: { ...p.layout, showAddLinkButton: v },
+                      }))
+                    }
+                  />
+                  <ToggleRow
                     label="紧凑快捷方式布局"
                     hint="每行展示更多网站图标"
                     checked={data.layout.compactLinks}

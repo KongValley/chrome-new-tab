@@ -333,6 +333,7 @@ export function App() {
               links={data.links}
               openInNewTab={data.layout.openLinksInNewTab}
               compact={data.layout.compactLinks}
+              showAddButton={data.layout.showAddLinkButton}
               onChange={(links) => updateData((prev) => ({ ...prev, links }))}
             />
           )}
