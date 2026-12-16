@@ -9,6 +9,7 @@ import {
   Wind,
 } from 'lucide-react';
 import type { LocalAssets, WeatherLocation } from '../types';
+import { usePanelTransition } from '../lib/usePanelTransition';
 import {
   describeWeather,
   fetchWeatherData,
@@ -48,6 +49,7 @@ export function WeatherWidget({
   const [searching, setSearching] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
+  const { mounted, panelProps } = usePanelTransition(open);
 
   const locationKey = `${location.latitude.toFixed(3)},${location.longitude.toFixed(3)}`;
   const cached =
@@ -174,8 +176,11 @@ export function WeatherWidget({
         )}
       </button>
 
-      {open && (
-        <div className="glass-panel animate-fade-scale absolute left-0 top-[calc(100%+10px)] z-40 w-80 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl p-4">
+      {mounted && (
+        <div
+          {...panelProps}
+          className="glass-panel widget-popover origin-top-left absolute left-0 top-[calc(100%+10px)] z-40 w-80 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-2xl p-4"
+        >
           <div className="relative -mx-4 -mt-4 flex items-start justify-between p-4 pb-0">
             {cached && (
               <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">

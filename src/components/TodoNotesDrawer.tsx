@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type { NoteItem, TodoItem } from '../types';
+import { usePanelTransition } from '../lib/usePanelTransition';
 import { formatShortTime, uid } from '../lib/utils';
 
 interface TodoNotesDrawerProps {
@@ -36,7 +37,8 @@ export function TodoNotesDrawer({
     notes[0]?.id ?? '',
   );
 
-  if (!open) return null;
+  const { mounted, panelProps } = usePanelTransition(open);
+  if (!mounted) return null;
 
   const currentNote =
     notes.find((n) => n.id === activeNoteId) ?? notes[0] ?? null;
@@ -103,12 +105,13 @@ export function TodoNotesDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/20 backdrop-blur-[2px]"
+      {...panelProps}
+      className="panel-overlay fixed inset-0 z-50 flex justify-end bg-black/20 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="glass-panel animate-fade-scale m-3 flex h-[calc(100%-24px)] w-full max-w-[380px] flex-col rounded-2xl overflow-hidden">
+      <aside className="glass-panel todo-drawer m-3 flex h-[calc(100%-24px)] w-full max-w-[380px] flex-col rounded-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-900/8 dark:border-white/8 px-4 py-3">
           <div className="flex items-center gap-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] p-1">

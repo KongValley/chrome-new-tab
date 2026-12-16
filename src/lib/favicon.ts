@@ -33,6 +33,43 @@ export function getFaviconCacheKey(url: string): string {
   }
 }
 
+export function getFaviconTone(image: HTMLImageElement): 'dark' | 'light' | 'mixed' | null {
+  const size = 24;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+
+  let pixels: Uint8ClampedArray;
+  try {
+    context.drawImage(image, 0, 0, size, size);
+    pixels = context.getImageData(0, 0, size, size).data;
+  } catch {
+    // A direct cross-origin image in the web preview may block pixel access.
+    return null;
+  }
+
+  // Weight by opacity so transparent padding and antialiased edges do not dominate.
+  let total = 0;
+  let dark = 0;
+  let light = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const alpha = pixels[i + 3];
+    if (!alpha) continue;
+    total += alpha;
+    const min = Math.min(pixels[i], pixels[i + 1], pixels[i + 2]);
+    const max = Math.max(pixels[i], pixels[i + 1], pixels[i + 2]);
+    if (max - min > 32) continue;
+    if (max < 105) dark += alpha;
+    if (min > 160) light += alpha;
+  }
+
+  // Preserve multicolour marks and icons with their own contrasting background.
+  if (dark > total * 0.9) return 'dark';
+  if (light > total * 0.9) return 'light';
+  return 'mixed';
+}
+
 function isPrivateHost(hostname: string): boolean {
   const h = hostname.toLowerCase();
   if (!h || !h.includes('.')) return true;

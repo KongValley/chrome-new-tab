@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Timer, Volume2, VolumeX } from 'lucide-react';
 import type { PomodoroSettings } from '../types';
+import { usePanelTransition } from '../lib/usePanelTransition';
 import { playSoftChime } from '../lib/utils';
 
 type Mode = 'focus' | 'short' | 'long';
@@ -36,6 +37,7 @@ export function PomodoroWidget({
 
   const [secondsLeft, setSecondsLeft] = useState(() => getDurationSeconds('focus'));
   const containerRef = useRef<HTMLDivElement>(null);
+  const { mounted, panelProps } = usePanelTransition(open);
 
   // Sync duration when user changes minutes in settings while paused
   useEffect(() => {
@@ -128,8 +130,11 @@ export function PomodoroWidget({
         </span>
       </button>
 
-      {open && (
-        <div className="glass-panel animate-fade-scale absolute right-0 top-[calc(100%+10px)] z-40 w-72 rounded-2xl p-4">
+      {mounted && (
+        <div
+          {...panelProps}
+          className="glass-panel widget-popover origin-top-right absolute right-0 top-[calc(100%+10px)] z-40 w-72 rounded-2xl p-4"
+        >
           {/* Mode Tabs */}
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] p-1">
             {(['focus', 'short', 'long'] as Mode[]).map((m) => (

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { CachedFavicon, QuickLink } from '../types';
 import { getDomain, normalizeUrl, uid } from '../lib/utils';
-import { getFaviconCacheKey } from '../lib/favicon';
+import { getFaviconCacheKey, getFaviconTone } from '../lib/favicon';
 import { useResolvedFavicon } from '../lib/useResolvedFavicon';
 
 interface QuickLinksProps {
@@ -26,6 +26,8 @@ const ACCENT_SWATCHES = [
   '#27272A',
   '#EC4899',
 ];
+
+const DARK_LOGO_FALLBACKS = new Set(['github.com', 'chatgpt.com', 'chat.openai.com']);
 
 function LinkTileIcon({
   link,
@@ -54,10 +56,15 @@ function LinkTileIcon({
   if (iconSrc && !failed) {
     return (
       <img
+        key={iconSrc}
         src={iconSrc}
         alt=""
         className="h-6 w-6 rounded-md object-contain"
         loading="lazy"
+        onLoad={({ currentTarget }) => {
+          currentTarget.dataset.faviconTone = getFaviconTone(currentTarget) ??
+            (DARK_LOGO_FALLBACKS.has(getDomain(link.url)) ? 'dark' : 'mixed');
+        }}
         onError={onError}
       />
     );

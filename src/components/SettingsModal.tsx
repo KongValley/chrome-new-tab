@@ -6,11 +6,9 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   Monitor,
-  Moon,
   Plus,
   RotateCcw,
   Search,
-  Sun,
   Trash2,
   Type,
   Upload,
@@ -22,7 +20,6 @@ import type {
   ClockFontPresetId,
   FontSettings,
   LocalAssets,
-  ThemeMode,
   WallpaperType,
 } from '../types';
 import {
@@ -36,9 +33,11 @@ import {
   WALLPAPER_PATTERNS,
 } from '../lib/defaults';
 import { parseImport, serializeExport } from '../lib/storage';
+import { usePanelTransition } from '../lib/usePanelTransition';
 import { isDarkWallpaper, uid } from '../lib/utils';
 import { DateGreeting } from './ClockGreeting';
 import { SearchEngineIcon } from './SearchEngineIcon';
+import { MoonIcon, SunIcon } from './ThemeIcons';
 import { WallpaperTexture } from './WallpaperTexture';
 
 interface SettingsModalProps {
@@ -235,10 +234,11 @@ export function SettingsModal({
   const [newEngShortcut, setNewEngShortcut] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const { mounted, panelProps } = usePanelTransition(open);
   const wallpaperFileRef = useRef<HTMLInputElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const darkWallpaper = isDarkWallpaper(data.wallpaper, isDark);
   const gradient = GRADIENT_PRESETS.find((item) => item.id === data.wallpaper.gradientId) ?? GRADIENT_PRESETS[0];
@@ -335,12 +335,13 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+      {...panelProps}
+      className="panel-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-panel animate-fade-scale flex h-[min(640px,88vh)] w-full max-w-[740px] overflow-hidden rounded-2xl">
+      <div className="glass-panel settings-panel flex h-[min(640px,88vh)] w-full max-w-[740px] overflow-hidden rounded-2xl">
         {/* Sidebar */}
         <nav className="w-44 shrink-0 border-r border-zinc-900/8 dark:border-white/8 bg-black/[0.02] dark:bg-white/[0.02] p-3 flex flex-col">
           <div className="px-2.5 py-2 text-xs font-semibold tracking-wider text-zinc-400 dark:text-zinc-500 uppercase">
@@ -395,9 +396,9 @@ export function SettingsModal({
                     {(
                       [
                         ['system', '跟随系统', Monitor],
-                        ['light', '浅色模式', Sun],
-                        ['dark', '深色模式', Moon],
-                      ] as Array<[ThemeMode, string, typeof Sun]>
+                        ['light', '浅色模式', SunIcon],
+                        ['dark', '深色模式', MoonIcon],
+                      ] as const
                     ).map(([mode, label, Icon]) => (
                       <button
                         key={mode}
@@ -411,7 +412,7 @@ export function SettingsModal({
                             : 'border-zinc-900/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-black/4 dark:hover:bg-white/5'
                         }`}
                       >
-                        <Icon className="h-3.5 w-3.5" />
+                        <Icon className="size-4" />
                         {label}
                       </button>
                     ))}

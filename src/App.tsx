@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   CheckSquare,
   Keyboard,
-  Moon,
   RefreshCw,
   Settings,
-  Sun,
   X,
 } from 'lucide-react';
 import type { AppData, CachedFavicon, LocalAssets } from './types';
@@ -33,6 +32,7 @@ import { PomodoroWidget } from './components/PomodoroWidget';
 import { PendingTodosCard } from './components/PendingTodosCard';
 import { TodoNotesDrawer } from './components/TodoNotesDrawer';
 import { SettingsModal } from './components/SettingsModal';
+import { MoonIcon, SunIcon } from './components/ThemeIcons';
 
 export function App() {
   const [data, setData] = useState<AppData>(DEFAULT_APP_DATA);
@@ -88,12 +88,39 @@ export function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const isDark =
+  const targetDark =
     data.theme === 'dark' || (data.theme === 'system' && systemDark);
+  const [isDark, setIsDark] = useState(targetDark);
+  const themeReady = useRef(false);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
-  }, [isDark]);
+  useLayoutEffect(() => {
+    if (!hydrated) return;
+
+    const applyTheme = () => {
+      document.documentElement.classList.toggle('dark', targetDark);
+      setIsDark(targetDark);
+    };
+    if (
+      !themeReady.current ||
+      !document.startViewTransition ||
+      document.hidden ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      themeReady.current = true;
+      applyTheme();
+      return;
+    }
+
+    // Capture the wallpaper and React-rendered icons together with the new CSS theme.
+    let cancelled = false;
+    const transition = document.startViewTransition(() => {
+      if (!cancelled) flushSync(applyTheme);
+    });
+    return () => {
+      cancelled = true;
+      transition.skipTransition();
+    };
+  }, [hydrated, targetDark]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -214,7 +241,7 @@ export function App() {
   const toggleThemeQuick = () => {
     updateData((prev) => ({
       ...prev,
-      theme: isDark ? 'light' : 'dark',
+      theme: targetDark ? 'light' : 'dark',
     }));
   };
 
@@ -301,9 +328,9 @@ export function App() {
             type="button"
             onClick={toggleThemeQuick}
             title={isDark ? '切换到浅色模式' : '切换到深色模式'}
-            className="glass-pill flex h-8 w-8 items-center justify-center rounded-full text-zinc-700 dark:text-zinc-200 hover:scale-[1.04] transition-all cursor-pointer"
+            className="glass-pill theme-toggle flex h-8 w-8 items-center justify-center rounded-full cursor-pointer"
           >
-            {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            {isDark ? <SunIcon className="size-5" /> : <MoonIcon className="size-5" />}
           </button>
 
           <button
