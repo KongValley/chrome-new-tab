@@ -29,6 +29,7 @@ import {
   FONT_PRESETS,
   GRADIENT_PRESETS,
   GREETING_SIZE,
+  MAX_LINK_COLUMNS,
   SOLID_PRESETS,
   WALLPAPER_PATTERNS,
 } from '../lib/defaults';
@@ -38,6 +39,7 @@ import { isDarkWallpaper, uid } from '../lib/utils';
 import { DateGreeting } from './ClockGreeting';
 import { SearchEngineIcon } from './SearchEngineIcon';
 import { MoonIcon, SunIcon } from './ThemeIcons';
+import { ToggleRow } from './ToggleRow';
 import { WallpaperTexture } from './WallpaperTexture';
 
 interface SettingsModalProps {
@@ -85,48 +87,6 @@ function compressImageToDataUrl(file: File): Promise<string> {
     };
     reader.readAsDataURL(file);
   });
-}
-
-function ToggleRow({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 py-2">
-      <div>
-        <div className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
-          {label}
-        </div>
-        {hint && (
-          <div className="text-xs text-zinc-400 dark:text-zinc-500">{hint}</div>
-        )}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
-          checked
-            ? 'bg-indigo-500'
-            : 'bg-zinc-300 dark:bg-zinc-700'
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
-            checked ? 'translate-x-4' : 'translate-x-0'
-          }`}
-        />
-      </button>
-    </div>
-  );
 }
 
 function SettingsSlider({
@@ -1248,7 +1208,7 @@ export function SettingsModal({
                   />
                   <ToggleRow
                     label="显示添加快捷方式按钮"
-                    hint="关闭后隐藏常用网站末尾的「+ 添加」卡片，界面更简洁"
+                    hint="关闭后仍可将网站拖到另一张卡片中央创建文件夹，拖到卡片边缘可排序"
                     checked={data.layout.showAddLinkButton}
                     onChange={(v) =>
                       onUpdateData((p) => ({
@@ -1259,7 +1219,7 @@ export function SettingsModal({
                   />
                   <ToggleRow
                     label="紧凑快捷方式布局"
-                    hint="每行展示更多网站图标"
+                    hint="缩小卡片间距，自动布局时每行可显示更多卡片"
                     checked={data.layout.compactLinks}
                     onChange={(v) =>
                       onUpdateData((p) => ({
@@ -1268,6 +1228,41 @@ export function SettingsModal({
                       }))
                     }
                   />
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <div>
+                      <label
+                        htmlFor="link-columns-select"
+                        className="text-sm font-medium text-zinc-800 dark:text-zinc-100"
+                      >
+                        每行卡片数
+                      </label>
+                      <div className="text-xs text-zinc-400 dark:text-zinc-500">
+                        窄窗口自动减少列数
+                      </div>
+                    </div>
+                    <select
+                      id="link-columns-select"
+                      value={data.layout.linkColumns ?? 'auto'}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        onUpdateData((p) => ({
+                          ...p,
+                          layout: {
+                            ...p.layout,
+                            linkColumns: value === 'auto' ? null : Number(value),
+                          },
+                        }));
+                      }}
+                      className="shrink-0 cursor-pointer rounded-xl border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
+                    >
+                      <option value="auto">自动</option>
+                      {Array.from({ length: MAX_LINK_COLUMNS }, (_, i) => i + 1).map((count) => (
+                        <option key={count} value={count}>
+                          {count} 张
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <ToggleRow
                     label="新标签页打开快捷方式"
                     checked={data.layout.openLinksInNewTab}
@@ -1485,7 +1480,7 @@ export function SettingsModal({
                       JSON 配置导出 / 导入
                     </div>
                     <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                      包含快捷方式、搜索引擎、待办、便签、主题与组件布局（本地壁纸图片单独保存在浏览器本地）。
+                      包含快捷方式及文件夹、搜索引擎、待办、便签、主题与组件布局（本地壁纸图片单独保存在浏览器本地）。
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">

@@ -1,16 +1,91 @@
-import type { AppData, LocalAssets } from '../types';
-import { DEFAULT_APP_DATA, FONT_PRESETS, GREETING_SIZE } from './defaults';
+import type {
+  AppData,
+  LocalAssets,
+  QuickLink,
+  QuickLinkItem,
+} from '../types';
+import { DEFAULT_APP_DATA, FONT_PRESETS, GREETING_SIZE, MAX_LINK_COLUMNS } from './defaults';
+import { refreshFolderTitles } from './quickLinks';
 
 const SYNC_KEY = 'lumen_tab_data_v1';
 const LOCAL_KEY = 'lumen_tab_local_v1';
+const STORAGE_UPDATED_AT_KEY = '__lumenTabUpdatedAt';
 
 const hasChromeStorage = (): boolean =>
   typeof chrome !== 'undefined' && Boolean(chrome.storage?.sync) && Boolean(chrome.storage?.local);
 
-function mergeAppData(raw: Partial<AppData> | undefined): AppData {
-  if (!raw || typeof raw !== 'object') {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeQuickLinks(rawLinks: unknown[]): QuickLinkItem[] {
+  const usedIds = new Set<string>();
+  function uniqueId(id: string) {
+    let candidate = id;
+    let suffix = 1;
+    while (usedIds.has(candidate)) candidate = `${id}-${++suffix}`;
+    usedIds.add(candidate);
+    return candidate;
+  }
+
+  function readLink(raw: unknown): QuickLink | null {
+    if (!isRecord(raw)) return null;
+    const { id, title, url, emoji, accent } = raw;
+    if (typeof id !== 'string' || !id || typeof title !== 'string' || typeof url !== 'string' || !url.trim()) {
+      return null;
+    }
+    const link: QuickLink = { id: uniqueId(id), title, url };
+    if (typeof emoji === 'string') link.emoji = emoji;
+    if (typeof accent === 'string') link.accent = accent;
+    return link;
+  }
+
+  const items: QuickLinkItem[] = [];
+  for (const raw of rawLinks) {
+    if (isRecord(raw) && Array.isArray(raw.children)) {
+      if (typeof raw.id !== 'string' || !raw.id || typeof raw.title !== 'string') continue;
+      const id = uniqueId(raw.id);
+      const children = raw.children.map(readLink).filter((child) => child !== null);
+      if (children.length === 1 && raw.collecting !== true) {
+        items.push(children[0]);
+      } else {
+        items.push({
+          id,
+          title: raw.title,
+          autoTitle: typeof raw.autoTitle === 'boolean' ? raw.autoTitle : /^新建文件夹(?: \d+)?$/.test(raw.title),
+          children,
+          ...(raw.showTitle === false && { showTitle: false }),
+          ...(children.length === 1 && { collecting: true }),
+        });
+      }
+    } else {
+      const link = readLink(raw);
+      if (link) items.push(link);
+    }
+  }
+  return refreshFolderTitles(items);
+}
+
+// A local quota fallback can be newer than an existing sync entry.
+// For legacy entries without timestamps, keep the original sync preference.
+let lastWriteTimestamp = 0;
+
+function storedTimestamp(value: unknown): number {
+  const stamp = isRecord(value) && value[STORAGE_UPDATED_AT_KEY];
+  return typeof stamp === 'number' && Number.isSafeInteger(stamp) && stamp > 0 ? stamp : 0;
+}
+
+function normalizeLinkColumns(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_LINK_COLUMNS
+    ? value
+    : null;
+}
+
+function mergeAppData(stored: Partial<AppData> & { [STORAGE_UPDATED_AT_KEY]?: number } | undefined): AppData {
+  if (!isRecord(stored)) {
     return structuredClone(DEFAULT_APP_DATA);
   }
+  const { [STORAGE_UPDATED_AT_KEY]: _updatedAt, ...raw } = stored;
   const { greetingFont, greetingCustomFamily, greetingSize } = raw.font ?? {};
   return {
     ...DEFAULT_APP_DATA,
@@ -20,7 +95,9 @@ function mergeAppData(raw: Partial<AppData> | undefined): AppData {
       Array.isArray(raw.searchEngines) && raw.searchEngines.length > 0
         ? raw.searchEngines
         : DEFAULT_APP_DATA.searchEngines,
-    links: Array.isArray(raw.links) ? raw.links : DEFAULT_APP_DATA.links,
+    links: Array.isArray(raw.links)
+      ? normalizeQuickLinks(raw.links)
+      : structuredClone(DEFAULT_APP_DATA.links),
     todos: Array.isArray(raw.todos) ? raw.todos : DEFAULT_APP_DATA.todos,
     notes: Array.isArray(raw.notes) ? raw.notes : DEFAULT_APP_DATA.notes,
     wallpaper: {
@@ -58,26 +135,24 @@ function mergeAppData(raw: Partial<AppData> | undefined): AppData {
     layout: {
       ...DEFAULT_APP_DATA.layout,
       ...(raw.layout ?? {}),
+      linkColumns: normalizeLinkColumns(raw.layout?.linkColumns),
     },
   };
 }
 
 export async function loadAppData(): Promise<AppData> {
   if (hasChromeStorage()) {
-    try {
-      const result = await chrome.storage.sync.get(SYNC_KEY);
-      if (result[SYNC_KEY]) {
-        return mergeAppData(result[SYNC_KEY] as Partial<AppData>);
-      }
-      // Fallback check in chrome.storage.local in case sync exceeded quota previously
-      const localResult = await chrome.storage.local.get(SYNC_KEY);
-      if (localResult[SYNC_KEY]) {
-        return mergeAppData(localResult[SYNC_KEY] as Partial<AppData>);
-      }
-    } catch {
-      // Fall through to defaults
-    }
-    return structuredClone(DEFAULT_APP_DATA);
+    const [syncResult, localResult] = await Promise.allSettled([
+      chrome.storage.sync.get(SYNC_KEY),
+      chrome.storage.local.get(SYNC_KEY),
+    ]);
+    const syncValue = syncResult.status === 'fulfilled' ? syncResult.value?.[SYNC_KEY] : undefined;
+    const localValue = localResult.status === 'fulfilled' ? localResult.value?.[SYNC_KEY] : undefined;
+    const syncTime = storedTimestamp(syncValue);
+    const localTime = storedTimestamp(localValue);
+    lastWriteTimestamp = Math.max(lastWriteTimestamp, syncTime, localTime);
+    const latest = !isRecord(syncValue) || localTime > syncTime ? localValue : syncValue;
+    return mergeAppData(latest as Partial<AppData> | undefined);
   }
 
   try {
@@ -93,12 +168,14 @@ export async function loadAppData(): Promise<AppData> {
 
 export async function saveAppData(data: AppData): Promise<void> {
   if (hasChromeStorage()) {
+    lastWriteTimestamp = Math.max(Date.now(), lastWriteTimestamp + 1);
+    const stored = { ...data, [STORAGE_UPDATED_AT_KEY]: lastWriteTimestamp };
     try {
-      await chrome.storage.sync.set({ [SYNC_KEY]: data });
+      await chrome.storage.sync.set({ [SYNC_KEY]: stored });
       return;
     } catch {
       // If payload exceeds chrome.storage.sync 8KB single-item limit, save to chrome.storage.local
-      await chrome.storage.local.set({ [SYNC_KEY]: data });
+      await chrome.storage.local.set({ [SYNC_KEY]: stored });
       return;
     }
   }
@@ -165,16 +242,23 @@ export function saveLocalAssets(assets: LocalAssets): Promise<void> {
 
 export function subscribeAppDataChanges(callback: (data: AppData) => void): () => void {
   if (hasChromeStorage()) {
+    let active = true;
+    let requestId = 0;
     const listener = (
       changes: Record<string, chrome.storage.StorageChange>,
       areaName: string,
     ) => {
-      if ((areaName === 'sync' || areaName === 'local') && changes[SYNC_KEY]?.newValue) {
-        callback(mergeAppData(changes[SYNC_KEY].newValue as Partial<AppData>));
-      }
+      if (!active || (areaName !== 'sync' && areaName !== 'local') || !(SYNC_KEY in changes)) return;
+      const currentRequest = ++requestId;
+      void loadAppData().then((data) => {
+        if (active && currentRequest === requestId) callback(data);
+      });
     };
     chrome.storage.onChanged.addListener(listener);
-    return () => chrome.storage.onChanged.removeListener(listener);
+    return () => {
+      active = false;
+      chrome.storage.onChanged.removeListener(listener);
+    };
   }
 
   const onStorage = (e: StorageEvent) => {
@@ -206,12 +290,12 @@ export function serializeExport(data: AppData): string {
 }
 
 export function parseImport(jsonText: string): AppData {
-  const parsed = JSON.parse(jsonText) as Partial<ExportPayload> & Partial<AppData>;
-  if (parsed && parsed.app === 'lumen-tab' && parsed.data) {
-    return mergeAppData(parsed.data);
+  const parsed: unknown = JSON.parse(jsonText);
+  if (isRecord(parsed) && parsed.app === 'lumen-tab' && isRecord(parsed.data)) {
+    return mergeAppData(parsed.data as Partial<AppData>);
   }
-  if (parsed && typeof parsed === 'object' && ('links' in parsed || 'layout' in parsed)) {
-    return mergeAppData(parsed);
+  if (isRecord(parsed) && ('links' in parsed || 'layout' in parsed)) {
+    return mergeAppData(parsed as Partial<AppData>);
   }
   throw new Error('无效的配置文件格式');
 }

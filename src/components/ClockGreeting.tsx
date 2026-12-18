@@ -76,7 +76,7 @@ export function ClockGreeting({
     : darkWallpaper ? 'text-zinc-300' : 'text-zinc-600';
 
   return (
-    <div className="flex max-w-full flex-col items-center select-none text-center">
+    <div className="flex max-w-[min(100%,720px)] flex-col items-center select-none text-center">
       {showClock && (
         <div className={`flex items-baseline gap-2.5 sm:gap-3 ${primaryTextClass}`}>
           {timePeriod && (

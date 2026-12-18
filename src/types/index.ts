@@ -35,6 +35,18 @@ export interface QuickLink {
   accent?: string;
 }
 
+export interface QuickLinkFolder {
+  id: string;
+  title: string;
+  autoTitle?: boolean;
+  showTitle?: boolean;
+  children: QuickLink[];
+  // A manually created folder can start with one site while awaiting its second.
+  collecting?: true;
+}
+
+export type QuickLinkItem = QuickLink | QuickLinkFolder;
+
 export interface TodoItem {
   id: string;
   text: string;
@@ -92,6 +104,7 @@ export interface LayoutSettings {
   showPendingTodos: boolean;
   openLinksInNewTab: boolean;
   compactLinks: boolean;
+  linkColumns: number | null; // null = auto
 }
 
 export interface AppData {
@@ -100,7 +113,7 @@ export interface AppData {
   theme: ThemeMode;
   activeEngineId: string;
   searchEngines: SearchEngine[];
-  links: QuickLink[];
+  links: QuickLinkItem[];
   todos: TodoItem[];
   notes: NoteItem[];
   wallpaper: WallpaperSettings;

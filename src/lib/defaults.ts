@@ -53,6 +53,8 @@ export const FONT_PRESETS: FontPreset[] = [
 
 export const GREETING_SIZE = { min: 10, max: 36, default: 15 };
 
+export const MAX_LINK_COLUMNS = 12;
+
 export const CLOCK_FONT_PRESETS: Array<{
   id: Exclude<ClockFontPresetId, 'custom'>;
   name: string;
@@ -416,5 +418,6 @@ export const DEFAULT_APP_DATA: AppData = {
     showPendingTodos: true,
     openLinksInNewTab: false,
     compactLinks: false,
+    linkColumns: null,
   },
 };

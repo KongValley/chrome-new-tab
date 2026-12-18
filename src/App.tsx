@@ -346,7 +346,7 @@ export function App() {
 
       {/* Center Minimalist Stage */}
       <main className="relative z-10 flex flex-1 flex-col items-center px-5 pt-4 pb-10 overflow-y-auto thin-scroll">
-        <div className="my-auto flex w-full max-w-[720px] flex-col items-center gap-7 sm:gap-8">
+        <div className="my-auto flex w-full flex-col items-center gap-7 sm:gap-8">
           <ClockGreeting
             showClock={data.layout.showClock}
             showGreeting={data.layout.showGreeting}
@@ -377,6 +377,7 @@ export function App() {
               links={data.links}
               openInNewTab={data.layout.openLinksInNewTab}
               compact={data.layout.compactLinks}
+              columns={data.layout.linkColumns}
               showAddButton={data.layout.showAddLinkButton}
               hydrated={hydrated}
               faviconCache={localAssets.faviconCache}

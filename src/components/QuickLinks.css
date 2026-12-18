@@ -1,0 +1,128 @@
+.quick-home {
+  --link-columns: 3;
+  --link-gap: 0.75rem;
+  --card-width: 7.9rem;
+  max-width: 680px;
+  gap: var(--link-gap);
+}
+
+.quick-home[data-compact] {
+  --link-gap: 0.625rem;
+  --card-width: 6.5625rem;
+}
+
+@media (min-width: 460px) {
+  .quick-home { --link-columns: 4; }
+}
+
+@media (min-width: 640px) {
+  .quick-home { --link-columns: 5; }
+  .quick-home[data-compact] { --link-columns: 6; }
+}
+
+.quick-home > * {
+  width: calc((100% + var(--link-gap)) / var(--link-columns) - var(--link-gap) - 0.5px);
+}
+
+/* Keep the last row centered and wrap early when the window cannot fit the requested count. */
+.quick-home[data-custom-columns] {
+  max-width: calc((var(--card-width) + var(--link-gap)) * var(--link-columns) - var(--link-gap));
+}
+
+.quick-home[data-custom-columns] > * {
+  min-width: min(100%, 5.625rem);
+}
+
+.quick-face {
+  position: relative;
+  border-radius: 1rem;
+}
+
+/* Only the stationary slots receive pointer events while their contents slide. */
+.quick-grid[data-dragging] .quick-face {
+  pointer-events: none;
+}
+
+/* Cover the gap between cards so the insertion point itself accepts drops. */
+.quick-grid[data-dragging]:not(.folder-grid) > [draggable]::before {
+  content: '';
+  position: absolute;
+  inset: 0 -0.4rem;
+}
+
+.quick-grid [data-source] .quick-face::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: rgb(99 102 241 / 0.08);
+  outline: 1.5px dashed rgb(99 102 241 / 0.48);
+  outline-offset: -2px;
+}
+
+.quick-grid [data-source] .quick-face > :first-child {
+  opacity: 0.22;
+  scale: 0.94;
+}
+
+.quick-face .quick-merge {
+  outline: 2px solid rgb(129 140 248 / 0.85);
+  background-color: rgb(239 241 255 / 0.95);
+}
+
+.dark .quick-face .quick-merge {
+  background-color: rgb(50 50 81 / 0.95);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .quick-face > :first-child {
+    transition: scale 180ms ease-out, opacity 160ms ease-out, translate 180ms ease-out,
+      background-color 160ms ease-out, border-color 160ms ease-out;
+  }
+
+  .quick-grid[data-dragging] .quick-face > :first-child {
+    transition-duration: 125ms;
+  }
+
+  .quick-face .quick-merge {
+    scale: 1.045;
+  }
+
+  .quick-grid [data-insert='before'] .quick-face > :first-child { translate: 0.375rem; }
+  .quick-grid [data-insert='after'] .quick-face > :first-child { translate: -0.375rem; }
+
+  .quick-merge > span:first-child {
+    animation: quick-gather 240ms cubic-bezier(.2, 1.45, .4, 1);
+  }
+
+  .folder-grid > * {
+    animation: quick-appear 220ms cubic-bezier(.2, .85, .3, 1) 45ms backwards;
+  }
+
+  .folder-grid > :nth-child(n + 4) { animation-delay: 75ms; }
+  .folder-grid > :nth-child(n + 7) { animation-delay: 105ms; }
+
+  .quick-insert {
+    animation: quick-gather 150ms ease-out;
+  }
+}
+
+@keyframes quick-gather {
+  from { opacity: 0.5; scale: 0.75; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes quick-appear {
+  from { opacity: 0; transform: translateY(8px) scale(0.88); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-grid * { transition: none; }
+
+  .quick-grid .quick-face > :first-child,
+  .quick-grid [data-source] .quick-face > :first-child {
+    scale: none;
+    translate: none;
+  }
+}
