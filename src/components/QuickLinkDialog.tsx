@@ -38,6 +38,7 @@ export function QuickLinkDialog({
 }: QuickLinkDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdropClick = useRef(false);
   const closingRef = useRef(false);
   const animationsRef = useRef<Animation[]>([]);
   const folderStyle = Boolean(onRename);
@@ -155,8 +156,16 @@ export function QuickLinkDialog({
         event.preventDefault();
         requestClose();
       }}
+      // A drag between the panel and backdrop can also target the dialog on click.
+      onPointerDownCapture={(event) => {
+        backdropClick.current = event.target === event.currentTarget;
+      }}
+      onPointerUpCapture={(event) => {
+        if (event.target !== event.currentTarget) backdropClick.current = false;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) requestClose();
+        if (backdropClick.current && event.target === event.currentTarget) requestClose();
+        backdropClick.current = false;
       }}
       onKeyDown={(event) => event.stopPropagation()}
       onDragEnter={handleBackdropDrag}

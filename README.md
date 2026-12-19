@@ -24,7 +24,7 @@
 
 ### 方式一：直接下载 Release 安装（推荐）
 
-1. 前往 [Releases](../../releases/latest) 下载 `lumen-tab-v1.9.1.zip` 并解压。
+1. 前往 [Releases](../../releases/latest) 下载 `lumen-tab-v1.9.2.zip` 并解压。
 2. 打开 Chrome 访问 `chrome://extensions/`。
 3. 开启右上角 **开发者模式**。
 4. 点击 **加载已解压的扩展程序**，选择解压后的文件夹即可。

@@ -9,8 +9,16 @@ const other = { id: 'b', title: '乙站', url: 'https://b.invalid/', emoji: '�
 const third = { ...other, id: 'c', title: '丙站', url: 'https://c.invalid/' };
 const folder = { id: 'folder', title: '收藏', autoTitle: false, children: [other, site] };
 const siteSelector = `a[href="${site.url}"]`;
+const githubPagesHost = 'alice.github.io';
+const githubProjects = [
+  { id: 'alpha', title: '甲项目', url: `https://${githubPagesHost}/alpha/`, color: '#ff0000', rgb: [255, 0, 0] },
+  { id: 'beta', title: '乙项目', url: `https://${githubPagesHost}/beta/`, color: '#0000ff', rgb: [0, 0, 255] },
+];
+const svgIconUrl = color => `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="${color}"/></svg>`,
+)}`;
 
-async function openTab(t, links, settings = {}, localAssets) {
+async function openTab(t, links, settings = {}, localAssets, preparePage) {
   // An empty userDataDir gives each test its own disposable Chromium profile.
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
@@ -42,6 +50,7 @@ async function openTab(t, links, settings = {}, localAssets) {
     await worker.evaluate(assets => chrome.storage.local.set({ lumen_tab_local_v1: assets }), localAssets);
   }
   const page = await context.newPage();
+  await preparePage?.(page);
   await page.goto(new URL('index.html', worker.url()).href);
   return { page, worker, sync, waitForLinks, waitForData };
 }
@@ -96,6 +105,62 @@ async function prepareRename(page, item) {
   await editor.getByLabel('名称', { exact: true }).fill('修改后的' + item.title);
   return editor.getByRole('button', { name: '保存' });
 }
+
+async function mockGitHubPages(page, projects, onRequest = () => {}) {
+  const byUrl = new Map(projects.map(project => [project.url, project]));
+  await page.route(`https://${githubPagesHost}/**`, route => {
+    const requestUrl = route.request().url();
+    const project = byUrl.get(requestUrl);
+    if (!project) return route.abort();
+    onRequest(requestUrl);
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'no-store',
+      },
+      body: `<!doctype html><link rel="icon" type="image/svg+xml" href="${svgIconUrl(project.color)}">`,
+    });
+  });
+}
+
+async function expectIconPixels(t, page, projects) {
+  await t.waitFor(async () => {
+    for (const { url, rgb } of projects) {
+      const pixel = await page.locator(`.quick-home a[href="${url}"] img`).evaluate(async image => {
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 8;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0, 8, 8);
+        return [...context.getImageData(4, 4, 1, 1).data];
+      });
+      assert.deepEqual(pixel, [...rgb, 255]);
+    }
+  }, { timeout: 10_000 });
+}
+
+test('从网址框拖选到弹窗外保留选区，再单击遮罩关闭编辑器', async t => {
+  const link = { ...site, url: 'https://kongvalley.github.io/draw-web-online/' };
+  const { page } = await openTab(t, [link]);
+  const editor = await editSite(page, link);
+  const input = editor.getByLabel('网址 URL');
+  await input.press('Home');
+  const box = await input.boundingBox();
+  const y = box.y + box.height / 2;
+  const outside = box.x + box.width + 80;
+  await page.mouse.move(box.x + 5, y);
+  await page.mouse.down();
+  await page.mouse.move(outside, y, { steps: 12 });
+  await page.mouse.up();
+
+  assert.ok(await editor.isVisible());
+  assert.equal(await input.evaluate(el => document.activeElement === el &&
+    el.value.slice(el.selectionStart, el.selectionEnd)), link.url);
+
+  await page.mouse.click(outside, y);
+  await editor.waitFor({ state: 'detached' });
+});
 
 test('两个标签页同时保存不同网站，保留两处修改', async t => {
   const { page, second, waitForLinks } = await openPair(t);
@@ -389,61 +454,60 @@ test('正常动画下打开文件夹后立即关闭，仍能重新打开', async
 });
 
 test('同一 GitHub Pages 主机的不同项目分别获取内联 SVG favicon 并离线复用', async t => {
-  const host = 'alice.github.io';
-  const svgUrl = color => `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="${color}"/></svg>`,
-  )}`;
-  const projects = [
-    { id: 'alpha', title: '甲项目', url: `https://${host}/alpha/`, color: '#ff0000', rgb: [255, 0, 0] },
-    { id: 'beta', title: '乙项目', url: `https://${host}/beta/`, color: '#0000ff', rgb: [0, 0, 255] },
-  ];
-  const links = projects.map(({ id, title, url }) => ({ id, title, url }));
-  const { page, sync } = await openTab(
+  const links = githubProjects.map(({ id, title, url }) => ({ id, title, url }));
+  const { page } = await openTab(
     t,
-    links.map(link => ({ ...link, emoji: '📌' })),
+    links,
     {},
     {
       localWallpaperDataUrl: null,
       faviconCache: {
-        [host]: { dataUrl: svgUrl('#00ff00'), source: 'chrome', updatedAt: Date.now() },
+        [githubPagesHost]: { dataUrl: svgIconUrl('#00ff00'), source: 'chrome', updatedAt: Date.now() },
       },
     },
+    page => mockGitHubPages(page, githubProjects),
   );
 
-  const iconPixel = url => page.locator(`.quick-home a[href="${url}"] img`).evaluate(async image => {
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 8;
-    const context = canvas.getContext('2d');
-    context.drawImage(image, 0, 0, 8, 8);
-    return [...context.getImageData(4, 4, 1, 1).data];
-  });
-  const expectIcons = () => t.waitFor(async () => {
-    for (const { url, rgb } of projects) {
-      assert.deepEqual(await iconPixel(url), [...rgb, 255]);
-    }
-  }, { timeout: 10_000 });
-
-  const routePattern = `https://${host}/**`;
-  await page.route(routePattern, route => {
-    const project = projects.find(entry => entry.url === route.request().url());
-    if (!project) return route.abort();
-    return route.fulfill({
-      contentType: 'text/html',
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'no-store',
-      },
-      body: `<!doctype html><link rel="icon" type="image/svg+xml" href="${svgUrl(project.color)}">`,
-    });
-  });
-  await sync(links);
-  await page.reload();
-  await expectIcons();
+  await expectIconPixels(t, page, githubProjects);
 
   await page.unrouteAll();
   await page.reload();
-  await expectIcons();
+  await expectIconPixels(t, page, githubProjects);
+});
+
+test('GitHub Pages 项目图标缓存 11 分钟后刷新并在 10 分钟内复用', async t => {
+  const [project] = githubProjects;
+  const oldIcon = svgIconUrl('#0000ff');
+  const staleAt = Date.now() - 11 * 60_000;
+  const requests = [];
+  const { page, worker } = await openTab(
+    t,
+    [{ id: project.id, title: project.title, url: project.url }],
+    {},
+    {
+      localWallpaperDataUrl: null,
+      faviconCache: {
+        [project.url]: { dataUrl: oldIcon, source: 'page', updatedAt: staleAt },
+      },
+    },
+    page => mockGitHubPages(page, githubProjects, url => requests.push(url)),
+  );
+
+  await expectIconPixels(t, page, [project]);
+  assert.deepEqual(requests, [project.url]);
+  const src = await page.locator(`.quick-home a[href="${project.url}"] img`).getAttribute('src');
+  const cached = await worker.evaluate(async key => {
+    const { lumen_tab_local_v1 } = await chrome.storage.local.get('lumen_tab_local_v1');
+    return lumen_tab_local_v1.faviconCache[key];
+  }, project.url);
+  assert.equal(cached.source, 'page');
+  assert.ok(cached.updatedAt > staleAt);
+  assert.equal(cached.dataUrl, src);
+  assert.notEqual(cached.dataUrl, oldIcon);
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await expectIconPixels(t, page, [project]);
+  assert.deepEqual(requests, [project.url]);
 });
 
 for (const viaEditor of [false, true]) {

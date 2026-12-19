@@ -4,6 +4,8 @@ import { normalizeUrl } from './utils';
 type RemoteFaviconProvider = 'faviconim' | 'ddg' | 'google';
 
 const CACHE_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+// Match GitHub Pages' 10-minute cache lifetime for project homepages.
+const PROJECT_CACHE_REFRESH_MS = 10 * 60 * 1000;
 const MAX_PAGE_HEADER_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 4000;
 const PROVIDER_COOLDOWN_MS = 5 * 60 * 1000;
@@ -217,6 +219,7 @@ async function readProjectIcon(response: Response): Promise<string | null> {
 
 async function fetchProjectFavicon(root: string): Promise<string | null> {
   const options: RequestInit = {
+    cache: 'no-cache',
     credentials: 'omit',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
@@ -362,7 +365,8 @@ export function resolveLinkFavicon(
 
   const project = isProjectFaviconKey(key);
   const preferredSource = project ? 'page' : 'chrome';
-  if (cached?.source === preferredSource && Date.now() - cached.updatedAt < CACHE_REFRESH_MS) {
+  const refreshMs = project ? PROJECT_CACHE_REFRESH_MS : CACHE_REFRESH_MS;
+  if (cached?.source === preferredSource && Date.now() - cached.updatedAt < refreshMs) {
     return Promise.resolve(null);
   }
 
