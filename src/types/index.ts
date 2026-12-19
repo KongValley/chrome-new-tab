@@ -125,7 +125,7 @@ export interface AppData {
 
 export interface CachedFavicon {
   dataUrl: string;
-  source: 'chrome' | 'remote';
+  source: 'chrome' | 'remote' | 'page';
   updatedAt: number;
 }
 

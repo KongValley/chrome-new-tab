@@ -4,6 +4,7 @@ import { getFaviconUrl } from './utils';
 import {
   getFaviconCacheKey,
   hasChromeFaviconApi,
+  isProjectFaviconKey,
   resolveLinkFavicon,
 } from './favicon';
 
@@ -34,7 +35,7 @@ export function useResolvedFavicon({
   const [refreshTick, setRefreshTick] = useState(0);
 
   const cacheKey = enabled && url ? getFaviconCacheKey(url) : '';
-  const inExtension = hasChromeFaviconApi();
+  const canResolve = hasChromeFaviconApi() || isProjectFaviconKey(cacheKey);
 
   useEffect(() => {
     setFailed(false);
@@ -48,7 +49,7 @@ export function useResolvedFavicon({
   }, [hasCached]);
 
   useEffect(() => {
-    if (!enabled || !hydrated || !url || !cacheKey || !inExtension || !onCacheFavicon) {
+    if (!enabled || !hydrated || !url || !cacheKey || !canResolve || !onCacheFavicon) {
       return;
     }
     let cancelled = false;
@@ -59,11 +60,11 @@ export function useResolvedFavicon({
     return () => {
       cancelled = true;
     };
-  }, [enabled, hydrated, url, cacheKey, inExtension, onCacheFavicon, refreshTick]);
+  }, [enabled, hydrated, url, cacheKey, canResolve, onCacheFavicon, refreshTick]);
 
   const iconSrc =
     enabled && url
-      ? cached?.dataUrl || (!inExtension ? getFaviconUrl(url) : '')
+      ? cached?.dataUrl || (!canResolve ? getFaviconUrl(url) : '')
       : '';
 
   return {

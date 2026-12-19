@@ -388,6 +388,64 @@ test('正常动画下打开文件夹后立即关闭，仍能重新打开', async
   await page.locator('.folder-grid').locator(siteSelector).waitFor();
 });
 
+test('同一 GitHub Pages 主机的不同项目分别获取内联 SVG favicon 并离线复用', async t => {
+  const host = 'alice.github.io';
+  const svgUrl = color => `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="${color}"/></svg>`,
+  )}`;
+  const projects = [
+    { id: 'alpha', title: '甲项目', url: `https://${host}/alpha/`, color: '#ff0000', rgb: [255, 0, 0] },
+    { id: 'beta', title: '乙项目', url: `https://${host}/beta/`, color: '#0000ff', rgb: [0, 0, 255] },
+  ];
+  const links = projects.map(({ id, title, url }) => ({ id, title, url }));
+  const { page, sync } = await openTab(
+    t,
+    links.map(link => ({ ...link, emoji: '📌' })),
+    {},
+    {
+      localWallpaperDataUrl: null,
+      faviconCache: {
+        [host]: { dataUrl: svgUrl('#00ff00'), source: 'chrome', updatedAt: Date.now() },
+      },
+    },
+  );
+
+  const iconPixel = url => page.locator(`.quick-home a[href="${url}"] img`).evaluate(async image => {
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 8;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0, 8, 8);
+    return [...context.getImageData(4, 4, 1, 1).data];
+  });
+  const expectIcons = () => t.waitFor(async () => {
+    for (const { url, rgb } of projects) {
+      assert.deepEqual(await iconPixel(url), [...rgb, 255]);
+    }
+  }, { timeout: 10_000 });
+
+  const routePattern = `https://${host}/**`;
+  await page.route(routePattern, route => {
+    const project = projects.find(entry => entry.url === route.request().url());
+    if (!project) return route.abort();
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'no-store',
+      },
+      body: `<!doctype html><link rel="icon" type="image/svg+xml" href="${svgUrl(project.color)}">`,
+    });
+  });
+  await sync(links);
+  await page.reload();
+  await expectIcons();
+
+  await page.unrouteAll();
+  await page.reload();
+  await expectIcons();
+});
+
 for (const viaEditor of [false, true]) {
   const action = viaEditor ? '编辑所属文件夹' : '点击移回首页';
   test(action + '移出网站后收起仍有两个网站的文件夹', async t => {

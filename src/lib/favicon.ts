@@ -3,7 +3,8 @@ import { normalizeUrl } from './utils';
 
 type RemoteFaviconProvider = 'faviconim' | 'ddg' | 'google';
 
-const CHROME_CACHE_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+const CACHE_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_PAGE_HEADER_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 4000;
 const PROVIDER_COOLDOWN_MS = 5 * 60 * 1000;
 const MAX_INLINE_RASTER_BYTES = 8 * 1024;
@@ -24,10 +25,22 @@ export function hasChromeFaviconApi(): boolean {
   );
 }
 
+// GitHub Pages hosts independent sites under /<repository>/ on one domain.
+function githubPagesRoot(url: URL): string | null {
+  if (!url.hostname.endsWith('.github.io') || url.port || !/^https?:$/.test(url.protocol)) return null;
+  const project = url.pathname.split('/')[1];
+  if (!project || project === 'index.html') return null;
+  return `https://${url.hostname}/${project}/`;
+}
+
+export function isProjectFaviconKey(key: string): boolean {
+  return key.startsWith('https://');
+}
+
 export function getFaviconCacheKey(url: string): string {
   try {
     const u = new URL(normalizeUrl(url));
-    return u.host.toLowerCase();
+    return githubPagesRoot(u) ?? u.host.toLowerCase();
   } catch {
     return '';
   }
@@ -175,6 +188,61 @@ async function blobToCompactDataUrl(blob: Blob): Promise<string | null> {
   }
 }
 
+// Some Pages projects bundle their entire app in one HTML file. Stop once
+// the icon declaration is complete, even if the rest of the page is large.
+async function readProjectIcon(response: Response): Promise<string | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let html = '';
+  let remaining = MAX_PAGE_HEADER_BYTES;
+  try {
+    while (remaining > 0) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value.subarray(0, remaining), { stream: true });
+      html += chunk;
+      remaining -= value.byteLength;
+      if (!chunk.includes('>')) continue;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const href = doc.head.querySelector('link[rel~="icon" i][href]')?.getAttribute('href');
+      if (href) return href;
+      if (/<\/head\s*>|<body[\s>]/i.test(html)) break;
+    }
+    return null;
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
+async function fetchProjectFavicon(root: string): Promise<string | null> {
+  const options: RequestInit = {
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  };
+  try {
+    const page = await fetch(root, options);
+    if (!page.ok || !page.headers.get('content-type')?.includes('text/html')) return null;
+    const href = await readProjectIcon(page);
+    if (!href) return null;
+    const icon = new URL(href, root);
+    const sameSite = icon.protocol === 'https:' && icon.origin === new URL(root).origin;
+    if (!sameSite && !/^data:image\//i.test(icon.href)) return null;
+    const response = await fetch(icon, options);
+    if (!response.ok || Number(response.headers.get('content-length')) > MAX_DOWNLOAD_BYTES) return null;
+    const dataUrl = await blobToCompactDataUrl(await response.blob());
+    if (!dataUrl) return null;
+    const image = new Image();
+    image.src = dataUrl;
+    await image.decode();
+    return dataUrl;
+  } catch {
+    return null;
+  }
+}
+
 function getChromeFaviconEndpoint(pageUrl: string, size = 64): string {
   const url = new URL(chrome.runtime.getURL('/_favicon/'));
   url.searchParams.set('pageUrl', pageUrl);
@@ -292,14 +360,13 @@ export function resolveLinkFavicon(
   const key = getFaviconCacheKey(normalizedUrl);
   if (!key) return Promise.resolve(null);
 
-  if (
-    cached?.source === 'chrome' &&
-    Date.now() - cached.updatedAt < CHROME_CACHE_REFRESH_MS
-  ) {
+  const project = isProjectFaviconKey(key);
+  const preferredSource = project ? 'page' : 'chrome';
+  if (cached?.source === preferredSource && Date.now() - cached.updatedAt < CACHE_REFRESH_MS) {
     return Promise.resolve(null);
   }
 
-  if (!hasChromeFaviconApi()) {
+  if (!project && !hasChromeFaviconApi()) {
     // Non-extension dev preview: rely on direct <img> fallback without CORS fetch
     return Promise.resolve(null);
   }
@@ -308,7 +375,13 @@ export function resolveLinkFavicon(
   if (existing) return existing;
 
   const task = (async (): Promise<CachedFavicon | null> => {
-    // 1. Prefer Chrome's native local /_favicon/ cache (0ms, works offline & intranet)
+    // Chrome may return another project's icon for the same host.
+    if (project) {
+      const dataUrl = await fetchProjectFavicon(key);
+      if (dataUrl) return { dataUrl, source: 'page', updatedAt: Date.now() };
+      if (cached?.dataUrl) return null;
+    }
+
     const chromeDataUrl = await fetchChromeNativeFavicon(normalizedUrl);
     if (chromeDataUrl) {
       return {
@@ -318,12 +391,12 @@ export function resolveLinkFavicon(
       };
     }
 
-    // 2. If not visited in Chrome yet, keep existing remote cache without hitting network
-    if (cached?.dataUrl) {
+    // Domain-only providers cannot distinguish projects on a shared host.
+    if (project || cached?.dataUrl) {
       return null;
     }
 
-    // 3. First-time fetch for unvisited link -> persist into chrome.storage.local
+    // First-time fetch for an unvisited link.
     const remoteDataUrl = await fetchRemoteFavicon(normalizedUrl);
     if (remoteDataUrl) {
       return {
