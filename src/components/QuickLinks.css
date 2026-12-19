@@ -4,6 +4,9 @@
   --card-width: 7.9rem;
   max-width: 680px;
   gap: var(--link-gap);
+  /* Center the occupied columns as a group, including when only one row fits. */
+  --column-width: calc((100% + var(--link-gap)) / var(--link-columns) - var(--link-gap));
+  grid-template-columns: repeat(auto-fit, max(min(100%, 5.625rem), var(--column-width)));
 }
 
 .quick-home[data-compact] {
@@ -21,16 +24,15 @@
 }
 
 .quick-home > * {
-  width: calc((100% + var(--link-gap)) / var(--link-columns) - var(--link-gap) - 0.5px);
+  min-width: 0;
 }
 
-/* Keep the last row centered and wrap early when the window cannot fit the requested count. */
 .quick-home[data-custom-columns] {
   max-width: calc((var(--card-width) + var(--link-gap)) * var(--link-columns) - var(--link-gap));
 }
 
-.quick-home[data-custom-columns] > * {
-  min-width: min(100%, 5.625rem);
+.folder-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.625rem), 1fr));
 }
 
 .quick-face {
@@ -95,13 +97,6 @@
     animation: quick-gather 240ms cubic-bezier(.2, 1.45, .4, 1);
   }
 
-  .folder-grid > * {
-    animation: quick-appear 220ms cubic-bezier(.2, .85, .3, 1) 45ms backwards;
-  }
-
-  .folder-grid > :nth-child(n + 4) { animation-delay: 75ms; }
-  .folder-grid > :nth-child(n + 7) { animation-delay: 105ms; }
-
   .quick-insert {
     animation: quick-gather 150ms ease-out;
   }
@@ -110,11 +105,6 @@
 @keyframes quick-gather {
   from { opacity: 0.5; scale: 0.75; }
   to { opacity: 1; scale: 1; }
-}
-
-@keyframes quick-appear {
-  from { opacity: 0; transform: translateY(8px) scale(0.88); }
-  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

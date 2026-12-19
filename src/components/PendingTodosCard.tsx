@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Check,
   CheckSquare,
@@ -7,11 +7,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { TodoItem } from '../types';
+import type { TodoChange } from '../lib/storageTasks';
 import { uid } from '../lib/utils';
 
 interface PendingTodosCardProps {
   todos: TodoItem[];
-  onChangeTodos: (todos: TodoItem[]) => void;
+  failedTodoList: ReactNode;
+  onChangeTodos: (change: TodoChange) => void;
   onOpenDrawer: () => void;
 }
 
@@ -19,6 +21,7 @@ const COMPLETE_LINGER_MS = 320;
 
 export function PendingTodosCard({
   todos,
+  failedTodoList,
   onChangeTodos,
   onOpenDrawer,
 }: PendingTodosCardProps) {
@@ -48,12 +51,12 @@ export function PendingTodosCard({
   const pendingCount = todos.filter((item) => !item.completed).length;
 
   useEffect(() => {
-    if (visibleTodos.length === 0 && adding) {
+    if (visibleTodos.length === 0 && adding && !failedTodoList && !draft) {
       setAdding(false);
     }
-  }, [visibleTodos.length, adding]);
+  }, [visibleTodos.length, adding, failedTodoList, draft]);
 
-  if (visibleTodos.length === 0) return null;
+  if (visibleTodos.length === 0 && !failedTodoList && !draft) return null;
 
   const handleToggle = (item: TodoItem) => {
     const nextCompleted = !item.completed;
@@ -76,11 +79,7 @@ export function PendingTodosCard({
       setCompletingIds((prev) => prev.filter((id) => id !== item.id));
     }
 
-    onChangeTodos(
-      todos.map((t) =>
-        t.id === item.id ? { ...t, completed: nextCompleted } : t,
-      ),
-    );
+    onChangeTodos({ type: 'toggleTodo', id: item.id, completed: nextCompleted });
   };
 
   const handleDelete = (id: string) => {
@@ -90,17 +89,15 @@ export function PendingTodosCard({
       timersRef.current.delete(id);
     }
     setCompletingIds((prev) => prev.filter((itemId) => itemId !== id));
-    onChangeTodos(todos.filter((t) => t.id !== id));
+    onChangeTodos({ type: 'deleteTodo', id });
   };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const text = draft.trim();
     if (!text) return;
-    onChangeTodos([
-      { id: uid('todo'), text, completed: false, createdAt: Date.now() },
-      ...todos,
-    ]);
+    const todo = { id: uid('todo'), text, completed: false, createdAt: Date.now() };
+    onChangeTodos({ type: 'addTodo', todo });
     setDraft('');
   };
 
@@ -179,6 +176,8 @@ export function PendingTodosCard({
           </button>
         </form>
       )}
+
+      {failedTodoList}
 
       {/* Pending List */}
       <ul className="mt-2 max-h-[208px] overflow-y-auto thin-scroll space-y-0.5 pr-0.5">

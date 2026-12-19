@@ -8,5 +8,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      input: { index: 'index.html', background: 'src/background.ts' },
+      output: {
+        entryFileNames: ({ name }) => name === 'background' ? 'background.js' : 'assets/[name]-[hash].js',
+      },
+    },
   },
 });

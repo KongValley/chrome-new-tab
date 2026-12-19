@@ -4,7 +4,10 @@ import { QuickLinkEditor } from './QuickLinkEditor';
 import { QuickLinkDialog } from './QuickLinkDialog';
 import { useQuickLinkMotion, type DropTarget } from './useQuickLinkMotion';
 import './QuickLinks.css';
-import { dropOnHome, isFolder, refreshFolderTitles, reorder, saveLink, suggestFolderTitle, updateFolder } from '../lib/quickLinks';
+import {
+  findLink, isFolder, suggestFolderTitle, type QuickChange,
+} from '../lib/quickLinks';
+import type { SaveResult } from '../lib/storageTasks';
 import type { CachedFavicon, QuickLink, QuickLinkItem } from '../types';
 import { getDomain } from '../lib/utils';
 import { getFaviconCacheKey, getFaviconTone } from '../lib/favicon';
@@ -19,17 +22,19 @@ interface QuickLinksProps {
   hydrated: boolean;
   faviconCache?: Record<string, CachedFavicon>;
   onCacheFavicon: (key: string, entry: CachedFavicon) => void;
-  onChange: (links: QuickLinkItem[]) => void;
+  onChange: (change: QuickChange) => Promise<SaveResult>;
+  onNotify: (message: string) => void;
 }
 
 const DARK_LOGO_FALLBACKS = new Set(['github.com', 'chatgpt.com', 'chat.openai.com']);
+const MISSING_DROP = '快捷方式位置已变化，请重试';
 
 const iconSizes = {
-  tile: { image: 'size-6 rounded-md', emoji: 'text-xl', initial: 'size-7 rounded-lg text-xs' },
-  app: { image: 'size-8 rounded-lg', emoji: 'text-3xl', initial: 'size-9 rounded-xl text-base' },
-  pair: { image: 'size-8 rounded-lg', emoji: 'text-[1.75rem]', initial: 'size-8 rounded-lg text-base' },
-  mini: { image: 'size-[1.375rem] rounded-md', emoji: 'text-lg', initial: 'size-[1.375rem] rounded-md text-xs' },
-  tiny: { image: 'size-3.5 rounded-sm', emoji: 'text-xs', initial: 'size-3.5 rounded-sm text-[0.625rem]' },
+  tile: { image: 'size-6 rounded-md', emoji: 'text-xl/[1.2]', initial: 'size-7 rounded-lg text-xs' },
+  app: { image: 'size-8 rounded-lg', emoji: 'text-3xl/[1.2]', initial: 'size-9 rounded-xl text-base' },
+  pair: { image: 'size-8 rounded-lg', emoji: 'text-2xl/normal', initial: 'size-8 rounded-lg text-base' },
+  mini: { image: 'size-[1.375rem] rounded-md', emoji: 'text-lg/[1.2]', initial: 'size-[1.375rem] rounded-md text-xs' },
+  tiny: { image: 'size-3.5 rounded-sm', emoji: 'text-xs/[1.2]', initial: 'size-3.5 rounded-sm text-[0.625rem]' },
 };
 type IconSize = keyof typeof iconSizes;
 
@@ -57,7 +62,7 @@ function LinkTileIcon({
   });
 
   if (emoji) {
-    return <span className={`max-w-full overflow-hidden leading-[1.2] ${styles.emoji}`}>{emoji}</span>;
+    return <span className={`max-w-full overflow-hidden ${styles.emoji}`}>{emoji}</span>;
   }
 
   if (iconSrc && !failed) {
@@ -98,16 +103,33 @@ function dropPosition(event: React.DragEvent, previous?: DropTarget['position'])
   return 'center';
 }
 
+function returnedToOriginalFolder(change: Extract<QuickChange, { type: 'drop' }>) {
+  return !change.insideFolder && change.position === 'center'
+    && change.parentId !== undefined && change.targetId === change.parentId;
+}
+
 interface EditorState {
   item?: QuickLinkItem;
   folderId?: string;
   newFolderWith?: QuickLink;
 }
 
-function Action({ icon: Icon, title, onClick }: {
+interface FolderDialogState {
+  id: string;
+  saving?: boolean;
+  notice?: string;
+}
+
+interface OpenedFolderState extends FolderDialogState {
+  origin: HTMLButtonElement;
+  closing?: boolean;
+}
+
+function Action({ icon: Icon, title, onClick, disabled = false }: {
   icon: LucideIcon;
   title: string;
   onClick: () => void;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -115,7 +137,8 @@ function Action({ icon: Icon, title, onClick }: {
       title={title}
       aria-label={title}
       onClick={onClick}
-      className={`flex size-6 cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 shadow-sm dark:border-white/15 dark:bg-zinc-800 dark:text-zinc-300 ${
+      disabled={disabled}
+      className={`flex size-6 cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 shadow-sm disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-zinc-800 dark:text-zinc-300 ${
         Icon === Trash2 ? 'hover:text-rose-500' : 'hover:text-indigo-500 dark:hover:text-indigo-400'
       }`}
     >
@@ -133,72 +156,185 @@ export function QuickLinks({
   hydrated,
   faviconCache,
   onCacheFavicon,
-  onChange: onLinksChange,
+  onChange,
+  onNotify,
 }: QuickLinksProps) {
   const [editor, setEditor] = useState<EditorState | null>(null);
-  const [opened, setOpened] = useState<{ id: string; origin: HTMLButtonElement }>();
-  const [dragId, setDragId] = useState<string>();
+  const [dissolve, setDissolve] = useState<FolderDialogState>();
+  const [opened, setOpened] = useState<OpenedFolderState>();
+  const [drag, setDrag] = useState<{ id: string; folderId?: string }>();
   const [collapsed, setCollapsed] = useState(false);
   const [drop, setDrop] = useState<DropTarget>();
+  const [savingEditor, setSavingEditor] = useState(false);
+  const [dropBusy, setDropBusy] = useState(false);
+  const [missingDrop, setMissingDrop] = useState<{
+    change: Extract<QuickChange, { type: 'drop' }>;
+    opened?: OpenedFolderState;
+  }>();
   const folders = links.filter(isFolder);
   const folder = folders.find((item) => item.id === opened?.id);
-  const dragging = (folder?.children ?? links).find((item) => item.id === dragId);
-  const homeRef = useQuickLinkMotion(hydrated ? links : undefined, folder ? undefined : dragId, drop);
-  const folderRef = useQuickLinkMotion(collapsed ? undefined : folder?.children, dragId, drop, true);
-  const onChange = (next: QuickLinkItem[]) => onLinksChange(refreshFolderTitles(next));
+  const dissolving = dissolve ? folders.find((item) => item.id === dissolve.id) : undefined;
+  const folderBusy = Boolean(opened?.saving || opened?.closing);
+  const dragging = drag && drag.folderId === folder?.id
+    ? (folder?.children ?? links).find((item) => item.id === drag.id)
+    : undefined;
+  const dragId = dragging?.id;
+  const [pendingDrop, setPendingDrop] = useState<{
+    links: QuickLinkItem[];
+    sourceId: string;
+    target: DropTarget;
+    folderId?: string;
+  }>();
+  // Hold the last preview until storage publishes the new order, avoiding a snap back.
+  const preview = !drag && pendingDrop?.links === links && pendingDrop.folderId === folder?.id
+    ? pendingDrop : undefined;
+  const previewId = preview?.sourceId ?? dragId;
+  const previewDrop = preview?.target ?? drop;
+  const homeRef = useQuickLinkMotion(hydrated ? links : undefined, folder ? undefined : previewId, previewDrop);
+  const folderRef = useQuickLinkMotion(collapsed ? undefined : folder?.children, previewId, previewDrop, true);
+  const mergeFolders = collapsed && folder?.children.length === 2
+    ? folders.filter(entry => entry !== folder) : folders;
 
-  const saveItem = (item: QuickLinkItem, destination?: string) => {
-    if (!isFolder(item)) {
-      onChange(saveLink(links, item, destination));
-    } else if (editor?.newFolderWith) {
-      // Use the latest copy of the website if another tab edited it while naming the folder.
-      onChange(links.map((current) =>
-        current.id === editor.newFolderWith?.id && !isFolder(current)
-          ? updateFolder(item, [current])
-          : current,
-      ));
-    } else if (editor?.item && isFolder(editor.item)) {
-      const original = editor.item;
-      const renamed = item.title !== original.title || Boolean(item.autoTitle) !== Boolean(original.autoTitle);
-      onChange(links.map((current) => {
-        if (current.id !== item.id || !isFolder(current)) return current;
-        return {
-          ...current,
-          ...(renamed && { title: item.title, autoTitle: item.autoTitle }),
-          ...(item.showTitle !== (original.showTitle !== false) && { showTitle: item.showTitle }),
-        };
-      }));
+  const editingLink = editor?.item && !isFolder(editor.item) ? editor.item : undefined;
+  const current = editingLink && findLink(links, editingLink.id);
+  const editingFolder = editor?.item && isFolder(editor.item) ? editor.item : undefined;
+  const currentFolder = folders.find((entry) => entry.id === editingFolder?.id);
+  const source = editor?.newFolderWith && findLink(links, editor.newFolderWith.id);
+  let invalidEditor: string | undefined;
+  if (editingLink && !current) invalidEditor = '该网站已在其他标签页或设备上删除';
+  if (editingFolder && !currentFolder) invalidEditor = '该文件夹已解散或删除';
+  if (editor?.newFolderWith && (!source || source.folderId)) invalidEditor = '原网站已移动或删除，无法移入新文件夹';
+
+  useLayoutEffect(() => {
+    if (opened && !folder) {
+      setOpened(undefined);
+      if (opened.notice === MISSING_DROP) onNotify(MISSING_DROP);
+    }
+    if (invalidEditor && !savingEditor) {
+      setOpened(undefined);
+      setEditor(null);
+      onNotify(invalidEditor);
+    }
+    if (dissolve && !dissolving) {
+      setDissolve(undefined);
+      if (!dissolve.saving) onNotify('该文件夹已解散或删除');
+    }
+  }, [opened, folder, invalidEditor, savingEditor, dissolve, dissolving, onNotify]);
+
+  useLayoutEffect(() => {
+    if (!missingDrop) return;
+    setMissingDrop(undefined);
+    const { change, opened: origin } = missingDrop;
+    const sourceFolder = change.parentId
+      ? folders.find((item) => item.id === change.parentId) : undefined;
+    if (returnedToOriginalFolder(change)) {
+      if (!sourceFolder) onNotify(MISSING_DROP);
+      return;
+    }
+    if (sourceFolder && origin && (!opened || opened.id === origin.id)) {
+      setOpened({ ...origin, saving: false, closing: false, notice: MISSING_DROP });
+      setCollapsed(false);
     } else {
-      onChange([...links, item]);
+      if (opened && opened.id === origin?.id) setOpened(undefined);
+      onNotify(MISSING_DROP);
+    }
+  }, [missingDrop, folders, opened, onNotify]);
+
+  const saveItem = async (item: QuickLinkItem, destination?: string, destinationChosen = false) => {
+    setSavingEditor(true);
+    const result = isFolder(item)
+      ? await onChange({ type: 'saveFolder', folder: item, original: currentFolder, sourceId: source?.link.id })
+      : await onChange({ type: 'saveLink', link: item, original: current?.link, destination, destinationChosen });
+    if (result === 'saved') {
+      setEditor(active => active === editor ? null : active);
+      if (opened && editingLink && destination !== opened.id) {
+        setOpened(active => active === opened ? { ...active, closing: true } : active);
+      }
+    }
+    setSavingEditor(false);
+    return result === 'saved';
+  };
+
+  // Only the dialog that submitted the request can consume its result.
+  const changeFolder = async (change: Extract<QuickChange, { type: 'remove' | 'drop' }>) => {
+    const isDrop = change.type === 'drop';
+    if (isDrop) {
+      if (dropBusy) return;
+      setDropBusy(true);
+    }
+    try {
+      if (!opened || collapsed) {
+        const result = await onChange(change);
+        if (result === 'failed' || result === 'conflict') {
+          onNotify('保存失败，请重试');
+        } else if (result === 'missing' && change.type === 'drop') {
+          setMissingDrop({ change, opened });
+        }
+        return;
+      }
+      if (folderBusy) return;
+      const pending = { ...opened, saving: true, notice: undefined };
+      setOpened(pending);
+      const result = await onChange(change);
+      if (result === 'missing' && change.type === 'drop') {
+        setMissingDrop({ change, opened });
+        return;
+      }
+      setOpened(active => {
+        if (active !== pending) return active;
+        if (result === 'stale' || result === 'missing') return undefined;
+        if (result === 'failed' || result === 'conflict') {
+          return { ...opened, notice: '保存失败，请重试' };
+        }
+        const movedOut = change.type === 'drop' && !change.insideFolder;
+        return { ...opened, notice: undefined, closing: movedOut };
+      });
+    } finally {
+      if (isDrop) setDropBusy(false);
     }
   };
 
-  const removeItem = (item: QuickLinkItem) => {
-    if (isFolder(item) && item.children.length > 0) {
-      if (!window.confirm(`解散“${item.title}”？其中的 ${item.children.length} 个网站将移回首页。`)) return;
+  const moveHome = (id: string, parentId: string) =>
+    changeFolder({ type: 'drop', id, parentId, position: 'center', insideFolder: false });
+
+  const removeItem = (item: QuickLinkItem, parentId?: string) => {
+    if (isFolder(item) && item.children.length) {
+      setDissolve({ id: item.id });
+      return;
     }
-    onChange(links.flatMap<QuickLinkItem>((entry) => {
-      if (entry.id === item.id) return isFolder(entry) ? entry.children : [];
-      if (entry === folder) {
-        return updateFolder(entry, entry.children.filter((child) => child.id !== item.id));
-      }
-      return entry;
-    }));
+    void changeFolder({ type: 'remove', id: item.id, parentId, folder: isFolder(item) });
+  };
+
+  const confirmDissolve = async () => {
+    if (!dissolve || dissolve.saving) return;
+    const pending = { id: dissolve.id, saving: true };
+    setDissolve(pending);
+    const result = await onChange({ type: 'remove', id: dissolve.id, folder: true });
+    setDissolve(active => {
+      if (active !== pending) return active;
+      return result === 'failed' ? { id: dissolve.id, notice: '解散失败，请重试' } : undefined;
+    });
   };
 
   const clearDrag = () => {
     if (collapsed) setOpened(undefined);
     setCollapsed(false);
-    setDragId(undefined);
+    setDrag(undefined);
     setDrop(undefined);
   };
 
   useLayoutEffect(() => {
-    if (dragId && !dragging) {
-      // The source may have been moved or deleted in a different tab.
+    if (!drag) return;
+    if (!dragging) {
+      // Removing the original DOM node can prevent the browser firing dragend on it.
       clearDrag();
       return;
     }
+    window.addEventListener('dragend', clearDrag);
+    return () => window.removeEventListener('dragend', clearDrag);
+  }, [drag, dragging, collapsed]);
+
+  useLayoutEffect(() => {
     if (!collapsed || !folder || !dragging || isFolder(dragging)) return;
     // A drop on a card is handled by its own handler. Blank space returns the site to home.
     const allowDrop = (event: DragEvent) => event.preventDefault();
@@ -206,7 +342,7 @@ export function QuickLinks({
       if (event.defaultPrevented) return;
       event.preventDefault();
       clearDrag();
-      saveItem(dragging);
+      void moveHome(dragging.id, folder.id);
     };
     window.addEventListener('dragenter', allowDrop);
     window.addEventListener('dragover', allowDrop);
@@ -218,44 +354,46 @@ export function QuickLinks({
     };
   }, [collapsed, dragId, dragging, folder, links]);
 
-  const dragProps = (item: QuickLinkItem) => ({
-    draggable: true,
-    onDragStart: (event: React.DragEvent) => {
-      event.dataTransfer.effectAllowed = 'move';
-      setDragId(item.id);
-    },
-    onDragOver: (event: React.DragEvent) => {
-      if (!dragging) return;
-      event.preventDefault();
-      const previous = drop?.id === item.id ? drop.position : undefined;
-      const position = folder && !collapsed ? 'center' : dropPosition(event, previous);
-      if (drop?.id !== item.id || drop.position !== position) setDrop({ id: item.id, position });
-    },
-    onDragLeave: (event: React.DragEvent) => {
-      if (drop?.id === item.id && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
-        setDrop(undefined);
-      }
-    },
-    onDragEnd: clearDrag,
-    onDrop: (event: React.DragEvent) => {
-      event.preventDefault();
-      clearDrag();
-      if (!dragging || dragging.id === item.id) return;
-      const position = dropPosition(event, drop?.id === item.id ? drop.position : undefined);
-      if (folder && !collapsed) {
-        const children = reorder(folder.children, dragging.id, item.id);
-        onChange(links.map((entry) => entry === folder ? { ...folder, children } : entry));
-      } else if (folder && !isFolder(dragging)) {
-        if (position === 'center' && item === folder) return;
-        const home = saveLink(links, dragging);
-        // A two-site folder becomes its remaining link in the same slot.
-        const target = home[links.indexOf(item)];
-        onChange(dropOnHome(home, dragging.id, target.id, position));
-      } else {
-        onChange(dropOnHome(links, dragging.id, item.id, position));
-      }
-    },
-  });
+  const dragProps = (item: QuickLinkItem, disabled = false) => {
+    const locked = disabled || dropBusy;
+    return {
+      draggable: !locked,
+      onDragStart: (event: React.DragEvent) => {
+        if (locked) {
+          event.preventDefault();
+          return;
+        }
+        event.dataTransfer.effectAllowed = 'move';
+        setPendingDrop(undefined);
+        setDrag({ id: item.id, folderId: folder?.id });
+      },
+      onDragOver: (event: React.DragEvent) => {
+        if (!dragging) return;
+        event.preventDefault();
+        const previous = drop?.id === item.id ? drop.position : undefined;
+        const position = folder && !collapsed ? 'center' : dropPosition(event, previous);
+        if (drop?.id !== item.id || drop.position !== position) setDrop({ id: item.id, position });
+      },
+      onDragLeave: (event: React.DragEvent) => {
+        if (drop?.id === item.id && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDrop(undefined);
+        }
+      },
+      onDrop: async (event: React.DragEvent) => {
+        event.preventDefault();
+        clearDrag();
+        if (!dragging || dragging.id === item.id) return;
+        const position = dropPosition(event, drop?.id === item.id ? drop.position : undefined);
+        const pending = { links, sourceId: dragging.id, target: { id: item.id, position }, folderId: folder?.id };
+        if (!collapsed && (folder || isFolder(dragging) || position !== 'center')) setPendingDrop(pending);
+        await changeFolder({
+          type: 'drop', id: dragging.id, parentId: folder?.id, targetId: item.id,
+          position, insideFolder: !!folder && !collapsed,
+        });
+        setPendingDrop(active => active === pending ? undefined : active);
+      },
+    };
+  };
 
   const linkIcon = (link: QuickLink, size: IconSize = 'tile') => (
     <LinkTileIcon
@@ -275,10 +413,10 @@ export function QuickLinks({
     return (
       <span
         aria-hidden="true"
-        className={`-my-1 h-12 max-w-full ${
-          singleRow ? 'flex items-center justify-center gap-2' : dense
-            ? 'grid w-12 grid-cols-3 grid-rows-3 place-items-center gap-[0.1875rem]'
-            : 'grid w-12 grid-cols-2 grid-rows-2 place-items-center gap-1'
+        className={`-my-1 h-12 ${
+          singleRow ? 'flex max-w-[calc(100%+1rem)] items-center justify-center gap-2' : dense
+            ? 'grid w-12 max-w-full grid-cols-3 grid-rows-3 place-items-center gap-[0.1875rem]'
+            : 'grid w-12 max-w-full grid-cols-2 grid-rows-2 place-items-center gap-1'
         }`}
       >
         {children.length === 0 && <FolderPlus className="size-7 text-indigo-500 dark:text-indigo-300" />}
@@ -287,29 +425,33 @@ export function QuickLinks({
     );
   };
 
-  const actions = (item: QuickLinkItem, parentId?: string) => (
+  const actions = (item: QuickLinkItem, parentId?: string, disabled = false) => (
     <div className={`pointer-events-none flex items-center gap-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 ${
       parentId ? 'absolute -top-1 left-1/2 -translate-x-1/2' : 'absolute -top-1.5 -right-1.5'
     }`}>
       {!isFolder(item) && (parentId ? (
-        <Action icon={ArrowUpFromLine} title="移回首页" onClick={() => saveItem(item)} />
+        <Action icon={ArrowUpFromLine} title="移回首页" disabled={disabled}
+          onClick={() => void moveHome(item.id, parentId)} />
       ) : (
-        <Action icon={FolderPlus} title="移入新文件夹" onClick={() => setEditor({ newFolderWith: item })} />
+        <Action icon={FolderPlus} title="移入新文件夹" disabled={disabled}
+          onClick={() => setEditor({ newFolderWith: item })} />
       ))}
       <Action
         icon={Pencil}
         title={isFolder(item) ? '编辑文件夹' : '编辑'}
+        disabled={disabled}
         onClick={() => setEditor({ item, folderId: parentId })}
       />
       <Action
         icon={Trash2}
         title={isFolder(item) && item.children.length ? '解散文件夹并保留网站' : '删除'}
-        onClick={() => removeItem(item)}
+        disabled={disabled}
+        onClick={() => void removeItem(item, parentId)}
       />
     </div>
   );
 
-  if (!links.length && !showAddButton) return null;
+  if (!links.length && !showAddButton && !editor) return null;
 
   const tileClass = `glass-surface flex h-full w-full cursor-pointer flex-col items-center justify-center rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-400/35 dark:hover:border-white/20 *:pointer-events-none ${
     compact ? 'py-3 px-2 gap-1.5' : 'py-3.5 px-2.5 gap-2'
@@ -326,7 +468,7 @@ export function QuickLinks({
       <div
         ref={homeRef}
         data-dragging={!!dragging || undefined}
-        className="quick-grid quick-home flex w-full flex-wrap justify-center"
+        className="quick-grid quick-home grid w-full justify-center"
         data-compact={compact || undefined}
         data-custom-columns={columns ?? undefined}
         style={columns ? { '--link-columns': columns } as CSSProperties : undefined}
@@ -351,7 +493,10 @@ export function QuickLinks({
                     aria-label={`${item.title}，文件夹，${item.children.length} 个网站`}
                     title={item.title}
                     className={`${tileClass} ${highlight} ${compact ? 'min-h-[calc(5.375rem+2px)]' : 'min-h-[calc(5.75rem+2px)]'}`}
-                    onClick={(event) => setOpened({ id: item.id, origin: event.currentTarget })}
+                    onClick={(event) => setOpened({
+                      id: item.id,
+                      origin: event.currentTarget,
+                    })}
                   >
                     {folderIcon(merge ? [...item.children, dragging] : item.children)}
                     {(merge || item.showTitle !== false) && (
@@ -366,7 +511,7 @@ export function QuickLinks({
                       </span>
                     )}
                     <span className={titleClass}>
-                      {merge ? suggestFolderTitle([item, dragging], folders) : item.title}
+                      {merge ? suggestFolderTitle([item, dragging], mergeFolders) : item.title}
                     </span>
                   </a>
                 )}
@@ -397,15 +542,18 @@ export function QuickLinks({
         )}
       </div>
 
-      {folder && (
+      {folder && opened && (
         <QuickLinkDialog
           title={folder.title}
-          origin={opened?.origin}
+          origin={opened.origin}
           onClose={() => {
             clearDrag();
             setOpened(undefined);
           }}
           onRename={() => setEditor({ item: folder })}
+          closeDisabled={folderBusy}
+          notice={opened.notice}
+          closing={opened.closing}
           collapsed={collapsed}
           onDragOutside={dragging ? () => {
             setDrop(undefined);
@@ -415,12 +563,12 @@ export function QuickLinks({
           <div
             ref={folderRef}
             data-dragging={!!dragging || undefined}
-            className="quick-grid folder-grid thin-scroll grid max-h-[22rem] grid-cols-3 gap-y-3 overflow-y-auto px-3 pt-2 pb-5"
+            className="quick-grid folder-grid thin-scroll grid max-h-[22rem] gap-y-3 overflow-y-auto px-3 pt-2 pb-5"
           >
             {folder.children.map((link) => (
               <div
                 key={link.id}
-                {...dragProps(link)}
+                {...dragProps(link, folderBusy)}
                 className="group relative min-w-0"
                 data-source={dragId === link.id || undefined}
               >
@@ -436,14 +584,15 @@ export function QuickLinks({
                     </span>
                     <span className={titleClass}>{link.title}</span>
                   </a>
-                  {!dragging && actions(link, folder.id)}
+                  {!dragging && actions(link, folder.id, folderBusy)}
                 </div>
               </div>
             ))}
             <button
               type="button"
+              disabled={folderBusy}
               onClick={() => setEditor({ folderId: folder.id })}
-              className="group flex cursor-pointer flex-col items-center gap-2 rounded-2xl pt-3 pb-1 text-zinc-600 dark:text-zinc-300"
+              className="group flex cursor-pointer flex-col items-center gap-2 rounded-2xl pt-3 pb-1 text-zinc-600 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300"
             >
               <span className="flex size-14 items-center justify-center rounded-[1rem] border border-dashed border-zinc-500/30 bg-white/25 transition-colors group-hover:bg-white/70 dark:border-white/30 dark:bg-white/5 dark:group-hover:bg-white/15">
                 <Plus className="size-6" />
@@ -454,12 +603,47 @@ export function QuickLinks({
         </QuickLinkDialog>
       )}
 
-      {editor && (
+      {dissolve && dissolving && (
+        <QuickLinkDialog
+          title="解散文件夹"
+          onClose={() => setDissolve(undefined)}
+          closeDisabled={Boolean(dissolve.saving)}
+          notice={dissolve.notice}
+        >
+          <p className="break-words px-5 text-sm text-zinc-700 dark:text-zinc-200">
+            解散“{dissolving.title}”后，其中的 {dissolving.children.length} 个网站将移回首页。
+          </p>
+          <div className="flex justify-end gap-2 px-5 py-4 text-sm">
+            <button
+              type="button"
+              disabled={Boolean(dissolve.saving)}
+              className="cursor-pointer rounded-xl px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={() => setDissolve(undefined)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(dissolve.saving)}
+              aria-label="解散"
+              aria-busy={dissolve.saving || undefined}
+              className="cursor-pointer rounded-xl bg-rose-600 px-3 py-2 text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => void confirmDissolve()}
+            >
+              {dissolve.saving ? '解散中…' : '解散'}
+            </button>
+          </div>
+        </QuickLinkDialog>
+      )}
+
+      {editor && !invalidEditor && (
         <QuickLinkEditor
-          {...editor}
+          item={current?.link ?? currentFolder}
+          newFolderWith={source?.link}
+          folderId={editingLink ? current?.folderId : editor.folderId}
           folders={folders}
           onSave={saveItem}
-          onClose={() => setEditor(null)}
+          onClose={() => setEditor((active) => active === editor ? null : active)}
         />
       )}
     </>

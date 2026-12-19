@@ -42,6 +42,21 @@ export function useQuickLinkMotion(
   const ref = useRef<HTMLDivElement>(null);
   const previous = useRef(new Map<string, Slot>());
   const previousSize = useRef({ grid: 0, card: 0 });
+  const folderVisible = insideFolder && !!items;
+
+  // CSS animations on individual slots restart when React reorders their DOM nodes.
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!folderVisible || !grid || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const animations = Array.from(grid.children, (slot, index) => slot.animate([
+      { opacity: 0, transform: 'translateY(8px) scale(0.88)' },
+      { opacity: 1, transform: 'none' },
+    ], {
+      duration: 220, delay: 45 + Math.min(2, Math.floor(index / 3)) * 30,
+      easing: 'cubic-bezier(.2, .85, .3, 1)', fill: 'backwards',
+    }));
+    return () => animations.forEach(animation => animation.cancel());
+  }, [folderVisible]);
 
   useLayoutEffect(() => {
     const grid = ref.current;

@@ -6,6 +6,17 @@ export function isFolder(item: QuickLinkItem): item is QuickLinkFolder {
   return 'children' in item;
 }
 
+export function findLink(items: QuickLinkItem[], id: string) {
+  for (const item of items) {
+    if (isFolder(item)) {
+      const link = item.children.find((child) => child.id === id);
+      if (link) return { link, folderId: item.id };
+    } else if (item.id === id) {
+      return { link: item, folderId: undefined };
+    }
+  }
+}
+
 export function updateFolder(folder: QuickLinkFolder, children: QuickLink[]): QuickLinkItem {
   const { collecting: _collecting, ...current } = folder;
   if (children.length === 1) {
@@ -130,4 +141,106 @@ export function saveLink(items: QuickLinkItem[], link: QuickLink, folderId?: str
     const children = setLink(item.children, link, item === target);
     return children === item.children ? item : updateFolder(item, children);
   });
+}
+
+function removeQuickItem(items: QuickLinkItem[], id: string, parentId?: string): QuickLinkItem[] {
+  const entry = items.find((item) => item.id === (parentId ?? id));
+  if (!entry) return items;
+  if (parentId === undefined) {
+    const replacement = isFolder(entry) ? entry.children : [];
+    return items.flatMap<QuickLinkItem>((item) => item === entry ? replacement : item);
+  }
+
+  if (!isFolder(entry)) return items;
+  const children = entry.children.filter((child) => child.id !== id);
+  if (children.length === entry.children.length) return items;
+  return items.map((item) => item === entry ? updateFolder(entry, children) : item);
+}
+
+export function applyQuickDrop(
+  items: QuickLinkItem[],
+  sourceId: string,
+  sourceFolderId: string | undefined,
+  targetId: string | undefined,
+  position: 'before' | 'after' | 'center',
+  insideFolder: boolean,
+): QuickLinkItem[] {
+  if (sourceFolderId === undefined) {
+    if (insideFolder || targetId === undefined) return items;
+    return dropOnHome(items, sourceId, targetId, position);
+  }
+
+  const folder = items.find((item) => item.id === sourceFolderId);
+  if (!folder || !isFolder(folder)) return items;
+  if (insideFolder) {
+    if (targetId === undefined) return items;
+    const children = reorder(folder.children, sourceId, targetId);
+    if (children === folder.children) return items;
+    return items.map((item) => item === folder ? { ...folder, children } : item);
+  }
+
+  const source = folder.children.find((child) => child.id === sourceId);
+  if (!source) return items;
+  if (targetId === undefined) return saveLink(items, source);
+  if (targetId === sourceFolderId && position === 'center') return items;
+
+  // Moving out of a two-site folder replaces it with the remaining site in the same slot.
+  const targetIndex = items.findIndex((item) => item.id === targetId);
+  if (targetIndex < 0) return items;
+  const home = saveLink(items, source);
+  return dropOnHome(home, sourceId, home[targetIndex].id, position);
+}
+
+export type QuickChange =
+  | { type: 'remove'; id: string; parentId?: string; folder: boolean }
+  | { type: 'drop'; id: string; parentId?: string; targetId?: string;
+      position: 'before' | 'after' | 'center'; insideFolder: boolean }
+  | { type: 'saveLink'; link: QuickLink; original?: QuickLink; destination?: string; destinationChosen: boolean }
+  | { type: 'saveFolder'; folder: QuickLinkFolder; original?: QuickLinkFolder; sourceId?: string };
+
+function saveFolder(items: QuickLinkItem[], { folder, original, sourceId }: Extract<QuickChange, { type: 'saveFolder' }>) {
+  if (sourceId) {
+    const source = items.find(entry => entry.id === sourceId);
+    if (!source || isFolder(source)) return items;
+    return items.map(entry => entry === source ? updateFolder(folder, [source]) : entry);
+  }
+  if (!original) return [...items, folder];
+  const current = items.find(entry => entry.id === folder.id);
+  if (!current || !isFolder(current)) return items;
+  const renamed = folder.title !== original.title || folder.autoTitle !== original.autoTitle;
+  const visibilityChanged = folder.showTitle !== (original.showTitle !== false);
+  return items.map(entry => entry === current ? {
+    ...current,
+    ...(renamed && { title: folder.title, autoTitle: folder.autoTitle }),
+    ...(visibilityChanged && { showTitle: folder.showTitle }),
+  } : entry);
+}
+
+export function applyQuickChange(items: QuickLinkItem[], change: QuickChange): QuickLinkItem[] {
+  switch (change.type) {
+    case 'remove': {
+      const target = items.find(item => item.id === change.id);
+      if (target && isFolder(target) !== change.folder) return items;
+      return removeQuickItem(items, change.id, change.parentId);
+    }
+    case 'drop':
+      return applyQuickDrop(items, change.id, change.parentId, change.targetId, change.position, change.insideFolder);
+    case 'saveFolder':
+      return saveFolder(items, change);
+    case 'saveLink': {
+      const { link, original, destination, destinationChosen } = change;
+      const existing = findLink(items, link.id);
+      if (original && !existing) return items;
+      const target = existing && !destinationChosen ? existing.folderId : destination;
+      if (target && !items.some(entry => entry.id === target && isFolder(entry))) return items;
+      if (!existing || !original) return saveLink(items, link, target);
+      // Only fields changed by this editor should supersede concurrent edits.
+      const merged = { ...existing.link };
+      if (link.title !== original.title) merged.title = link.title;
+      if (link.url !== original.url) merged.url = link.url;
+      if (link.emoji !== original.emoji) merged.emoji = link.emoji;
+      if (link.accent !== original.accent) merged.accent = link.accent;
+      return saveLink(items, merged, target);
+    }
+  }
 }

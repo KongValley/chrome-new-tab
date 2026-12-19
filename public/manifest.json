@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lumen Tab — Minimalist New Tab",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvS1wOEWylEkHeISR2jUlSef15PJYDoQMpckj87U2LaoCKzt7ZShRAFxmc+neMWWtJwRxPArlZVGEwRUfVjVBKG84dJ+uRNxofEEuqo0rpIZKk47/h/2lHkDHTcoayjqXVG4N+o/EzjA3s2OQJS0R/wJ4tA80aChb8+RO5VTxPvSWNpiS6sho989ceEp94Ks/WyBLb00EmKCinTq3wnDy72HqHYv/eA/PiuSOik5Z7vu92aHiJZW/8X66k9+BmQ9dOjcOAaEQBYcJo0Rjyocos3Mw/Zzv+TGKBJQrnGHu622FJzOvtAi40kcv2DxXw5uKqRsrFbUVyfcRoO6rMDLbFQIDAQAB",
   "description": "极简质感 Chrome 新标签页：多引擎搜索、时钟、快捷方式、壁纸、待办便签、天气与番茄钟。",
   "chrome_url_overrides": {
@@ -16,7 +16,8 @@
     }
   },
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "permissions": ["storage", "favicon"],
   "host_permissions": [

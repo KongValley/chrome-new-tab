@@ -5,8 +5,11 @@ interface QuickLinkDialogProps {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  closeDisabled?: boolean;
+  notice?: string;
   onRename?: () => void;
   collapsed?: boolean;
+  closing?: boolean;
   onDragOutside?: () => void;
   origin?: HTMLElement | null;
 }
@@ -31,7 +34,7 @@ function originTransform(origin: HTMLElement | null, panel: HTMLElement) {
 }
 
 export function QuickLinkDialog({
-  title, children, onClose, onRename, collapsed, onDragOutside, origin = null,
+  title, children, onClose, closeDisabled = false, notice, onRename, collapsed, closing, onDragOutside, origin = null,
 }: QuickLinkDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -125,8 +128,18 @@ export function QuickLinkDialog({
     };
   }, [collapsed, folderStyle, origin]);
 
+  useLayoutEffect(() => {
+    if (closing) close();
+  }, [closing]);
+
+  const requestClose = () => {
+    if (closeDisabled) return;
+    if (folderStyle) close();
+    else onClose();
+  };
+
   const handleBackdropDrag = (event: DragEvent<HTMLDialogElement>) => {
-    if (!onDragOutside || event.target !== event.currentTarget) return;
+    if (closeDisabled || !onDragOutside || event.target !== event.currentTarget) return;
     event.preventDefault();
     resetDialog();
     onDragOutside();
@@ -136,44 +149,52 @@ export function QuickLinkDialog({
     <dialog
       ref={ref}
       aria-label={title}
+      aria-busy={closeDisabled || undefined}
+      closedby={closeDisabled ? 'none' : undefined}
       onCancel={(event) => {
-        if (!folderStyle) return onClose();
         event.preventDefault();
-        close();
+        requestClose();
       }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (folderStyle) close();
-        else onClose();
+        if (event.target === event.currentTarget) requestClose();
       }}
       onKeyDown={(event) => event.stopPropagation()}
       onDragEnter={handleBackdropDrag}
       onDragOver={handleBackdropDrag}
       className={folderStyle
         ? 'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[22rem] overflow-visible rounded-[2rem] bg-transparent p-0 backdrop:bg-black/30 backdrop:backdrop-blur-md'
-        : 'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-hidden rounded-2xl bg-transparent backdrop:bg-black/30 backdrop:backdrop-blur-sm'}
+        : 'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-visible rounded-2xl bg-transparent backdrop:bg-black/30 backdrop:backdrop-blur-sm'}
     >
       {folderStyle ? (
         <div ref={panelRef} className="relative flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-[2rem] border border-white/60 bg-white/75 text-zinc-900 shadow-2xl shadow-zinc-950/25 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10 dark:bg-zinc-900/65 dark:text-zinc-100 dark:shadow-black/60">
           <div className="relative flex shrink-0 items-center justify-center px-12 pt-4 pb-1.5">
-            <button type="button" onClick={onRename} aria-label="重命名文件夹" title="重命名文件夹"
-              className="min-w-0 max-w-full cursor-pointer truncate rounded-full px-2.5 py-1 text-base font-semibold tracking-tight transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 dark:hover:bg-white/10">
+            <button type="button" onClick={onRename} disabled={closeDisabled} aria-label="重命名文件夹" title="重命名文件夹"
+              className="min-w-0 max-w-full cursor-pointer truncate rounded-full px-2.5 py-1 text-base font-semibold tracking-tight transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10">
               {title}</button>
-            <button type="button" onClick={close} aria-label="关闭"
-              className="absolute top-3 right-3 flex size-7 cursor-pointer items-center justify-center rounded-full bg-black/[0.06] text-zinc-500 transition-colors hover:bg-black/10 hover:text-zinc-800 dark:bg-white/10 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-zinc-100">
+            <button type="button" onClick={requestClose} disabled={closeDisabled} aria-label="关闭"
+              className="absolute top-3 right-3 flex size-7 cursor-pointer items-center justify-center rounded-full bg-black/[0.06] text-zinc-500 transition-colors hover:bg-black/10 hover:text-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white/10 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-zinc-100">
               <X className="size-3.5" /></button>
           </div>
           {children}
         </div>
       ) : (
-        <div className="glass-panel animate-fade-scale flex max-h-[calc(100dvh-2rem)] flex-col rounded-2xl text-zinc-900 dark:text-zinc-100">
+        <div className="glass-panel animate-fade-scale flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-2xl text-zinc-900 dark:text-zinc-100">
           <div className="flex shrink-0 items-center gap-2 px-5 pt-5 pb-4">
             <h3 className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>{title}</h3>
-            <button type="button" onClick={onClose} aria-label="关闭"
-              className="cursor-pointer rounded-lg p-1 text-zinc-400 hover:bg-black/5 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200">
+            <button type="button" onClick={requestClose} disabled={closeDisabled} aria-label="关闭"
+              className="disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer rounded-lg p-1 text-zinc-400 hover:bg-black/5 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200">
               <X className="size-4" /></button>
           </div>
           {children}
+        </div>
+      )}
+      {notice && (
+        <div
+          role="alert"
+          aria-atomic="true"
+          className="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-rose-600 px-4 py-2 text-xs font-medium text-white shadow-lg"
+        >
+          {notice}
         </div>
       )}
     </dialog>

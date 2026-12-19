@@ -25,7 +25,6 @@ import type {
 import {
   CLOCK_FONT_PRESETS,
   CURATED_WALLPAPERS,
-  DEFAULT_APP_DATA,
   FONT_PRESETS,
   GRADIENT_PRESETS,
   GREETING_SIZE,
@@ -34,6 +33,7 @@ import {
   WALLPAPER_PATTERNS,
 } from '../lib/defaults';
 import { parseImport, serializeExport } from '../lib/storage';
+import type { ReplaceConfig, SettingsChange, SettingsPatch } from '../lib/storageTasks';
 import { usePanelTransition } from '../lib/usePanelTransition';
 import { isDarkWallpaper, uid } from '../lib/utils';
 import { DateGreeting } from './ClockGreeting';
@@ -44,13 +44,14 @@ import { WallpaperTexture } from './WallpaperTexture';
 
 interface SettingsModalProps {
   open: boolean;
+  replacing?: ReplaceConfig['type'];
+  onReplacingChange: (action?: ReplaceConfig['type']) => void;
   isDark: boolean;
   hydrated: boolean;
   onClose: () => void;
   data: AppData;
   localAssets: LocalAssets;
-  onUpdateData: (updater: (prev: AppData) => AppData) => void;
-  onUpdateLocalAssets: (updater: (prev: LocalAssets) => LocalAssets) => void;
+  onUpdateData: (change: SettingsChange) => Promise<boolean>;
   onCacheFavicon: (key: string, entry: CachedFavicon) => void;
   onNotify: (message: string) => void;
 }
@@ -116,7 +117,7 @@ function SettingsSlider({
 function GreetingTypography({ data, onUpdateData }: Pick<SettingsModalProps, 'data' | 'onUpdateData'>) {
   const { greetingFont, greetingCustomFamily, greetingSize } = data.font;
   const update = (changes: Partial<FontSettings>) =>
-    onUpdateData((prev) => ({ ...prev, font: { ...prev.font, ...changes } }));
+    onUpdateData({ type: 'settings', patch: { font: changes } });
 
   return (
     <fieldset className="min-w-0 space-y-2.5">
@@ -178,13 +179,14 @@ function GreetingTypography({ data, onUpdateData }: Pick<SettingsModalProps, 'da
 
 export function SettingsModal({
   open,
+  replacing,
+  onReplacingChange,
   isDark,
   hydrated,
   onClose,
   data,
   localAssets,
   onUpdateData,
-  onUpdateLocalAssets,
   onCacheFavicon,
   onNotify,
 }: SettingsModalProps) {
@@ -193,6 +195,7 @@ export function SettingsModal({
   const [newEngUrl, setNewEngUrl] = useState('');
   const [newEngShortcut, setNewEngShortcut] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [addingEngine, setAddingEngine] = useState(false);
 
   const { mounted, panelProps } = usePanelTransition(open);
   const wallpaperFileRef = useRef<HTMLInputElement>(null);
@@ -200,6 +203,7 @@ export function SettingsModal({
 
   if (!mounted) return null;
 
+  const updateSettings = (patch: SettingsPatch) => onUpdateData({ type: 'settings', patch });
   const darkWallpaper = isDarkWallpaper(data.wallpaper, isDark);
   const gradient = GRADIENT_PRESETS.find((item) => item.id === data.wallpaper.gradientId) ?? GRADIENT_PRESETS[0];
   const patternBackground = data.wallpaper.type === 'solid'
@@ -213,15 +217,8 @@ export function SettingsModal({
     if (!file) return;
     try {
       const dataUrl = await compressImageToDataUrl(file);
-      onUpdateLocalAssets((prev) => ({
-        ...prev,
-        localWallpaperDataUrl: dataUrl,
-      }));
-      onUpdateData((prev) => ({
-        ...prev,
-        wallpaper: { ...prev.wallpaper, type: 'local' },
-      }));
-      onNotify('本地壁纸已应用');
+      const applied = await onUpdateData({ type: 'localWallpaper', image: dataUrl });
+      if (applied) onNotify('本地壁纸已应用');
     } catch {
       onNotify('图片加载失败，请重试');
     } finally {
@@ -244,20 +241,34 @@ export function SettingsModal({
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || replacing) return;
+    onReplacingChange('import');
     try {
       const text = await file.text();
       const imported = parseImport(text);
-      onUpdateData(() => imported);
-      onNotify('配置导入成功');
+      if (await onUpdateData({ type: 'import', data: imported })) onNotify('配置导入成功');
     } catch {
-      onNotify('导入失败：JSON 格式无效');
+      onNotify('导入失败，请检查备份文件的格式和内容');
     } finally {
       e.target.value = '';
+      onReplacingChange(undefined);
     }
   };
 
-  const handleAddEngine = (e: React.FormEvent) => {
+  const handleReset = async () => {
+    if (replacing) return;
+    onReplacingChange('reset');
+    try {
+      if (await onUpdateData({ type: 'reset' })) {
+        setConfirmReset(false);
+        onNotify('已恢复默认配置');
+      }
+    } finally {
+      onReplacingChange(undefined);
+    }
+  };
+
+  const handleAddEngine = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = newEngName.trim();
     const urlTemplate = newEngUrl.trim();
@@ -266,19 +277,14 @@ export function SettingsModal({
       onNotify('搜索引擎 URL 必须包含 {query} 占位符');
       return;
     }
-    onUpdateData((prev) => ({
-      ...prev,
-      searchEngines: [
-        ...prev.searchEngines,
-        {
-          id: uid('eng'),
-          name,
-          urlTemplate,
-          shortcut,
-          accent: '#6366F1',
-        },
-      ],
-    }));
+    if (addingEngine) return;
+    setAddingEngine(true);
+    const saved = await onUpdateData({
+      type: 'addEngine',
+      engine: { id: uid('eng'), name, urlTemplate, shortcut, accent: '#6366F1' },
+    });
+    setAddingEngine(false);
+    if (!saved) return;
     setNewEngName('');
     setNewEngUrl('');
     setNewEngShortcut('');
@@ -298,10 +304,10 @@ export function SettingsModal({
       {...panelProps}
       className="panel-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!replacing && e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-panel settings-panel flex h-[min(640px,88vh)] w-full max-w-[740px] overflow-hidden rounded-2xl">
+      <div aria-busy={!!replacing} className="glass-panel settings-panel flex h-[min(640px,88vh)] w-full max-w-[740px] overflow-hidden rounded-2xl">
         {/* Sidebar */}
         <nav className="w-44 shrink-0 border-r border-zinc-900/8 dark:border-white/8 bg-black/[0.02] dark:bg-white/[0.02] p-3 flex flex-col">
           <div className="px-2.5 py-2 text-xs font-semibold tracking-wider text-zinc-400 dark:text-zinc-500 uppercase">
@@ -312,6 +318,7 @@ export function SettingsModal({
               <button
                 key={item.id}
                 type="button"
+                disabled={!!replacing}
                 onClick={() => setSection(item.id)}
                 className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                   section === item.id
@@ -338,6 +345,8 @@ export function SettingsModal({
             <button
               type="button"
               onClick={onClose}
+              disabled={!!replacing}
+              aria-label="关闭设置"
               className="rounded-lg p-1 text-zinc-400 hover:bg-black/5 dark:hover:bg-white/10 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -364,7 +373,7 @@ export function SettingsModal({
                         key={mode}
                         type="button"
                         onClick={() =>
-                          onUpdateData((prev) => ({ ...prev, theme: mode }))
+                          updateSettings({ theme: mode })
                         }
                         className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-medium transition-all cursor-pointer ${
                           data.theme === mode
@@ -396,10 +405,7 @@ export function SettingsModal({
                         key={type}
                         type="button"
                         onClick={() =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: { ...prev.wallpaper, type },
-                          }))
+                          updateSettings({ wallpaper: { type } })
                         }
                         className={`rounded-xl border py-2 text-xs font-medium transition-all cursor-pointer ${
                           data.wallpaper.type === type
@@ -424,10 +430,7 @@ export function SettingsModal({
                           key={id}
                           type="button"
                           aria-pressed={data.wallpaper.pattern === id}
-                          onClick={() => onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: { ...prev.wallpaper, pattern: id },
-                          }))}
+                          onClick={() => updateSettings({ wallpaper: { pattern: id } })}
                           className="cursor-pointer rounded-xl border border-zinc-900/10 text-xs text-zinc-700 transition-colors hover:border-indigo-400 aria-pressed:border-indigo-500 aria-pressed:ring-2 aria-pressed:ring-indigo-500/25 dark:border-white/10 dark:text-zinc-200"
                         >
                           <span className="relative block h-9 overflow-hidden rounded-t-[11px]" style={{ background: patternBackground }}>
@@ -449,10 +452,7 @@ export function SettingsModal({
                         type="button"
                         aria-pressed={data.wallpaper.gradientId === g.id}
                         onClick={() =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: { ...prev.wallpaper, gradientId: g.id },
-                          }))
+                          updateSettings({ wallpaper: { gradientId: g.id } })
                         }
                         className={`group overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
                           data.wallpaper.gradientId === g.id
@@ -482,10 +482,7 @@ export function SettingsModal({
                           type="button"
                           aria-pressed={data.wallpaper.solidColor === s.color}
                           onClick={() =>
-                            onUpdateData((prev) => ({
-                              ...prev,
-                              wallpaper: { ...prev.wallpaper, solidColor: s.color },
-                            }))
+                            updateSettings({ wallpaper: { solidColor: s.color } })
                           }
                           className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-xs transition-all cursor-pointer ${
                             data.wallpaper.solidColor === s.color
@@ -508,14 +505,8 @@ export function SettingsModal({
                       <input
                         type="color"
                         value={data.wallpaper.solidColor}
-                        onChange={(e) =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: {
-                              ...prev.wallpaper,
-                              solidColor: e.target.value,
-                            },
-                          }))
+                        onChange={({ target: { value } }) =>
+                          updateSettings({ wallpaper: { solidColor: value } })
                         }
                         className="h-7 w-12 rounded border-0 bg-transparent cursor-pointer"
                       />
@@ -533,14 +524,7 @@ export function SettingsModal({
                       <button
                         type="button"
                         onClick={() =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: {
-                              ...prev.wallpaper,
-                              onlineSource: 'curated',
-                              customOnlineUrl: '',
-                            },
-                          }))
+                          updateSettings({ wallpaper: { onlineSource: 'curated', customOnlineUrl: '' } })
                         }
                         className={`rounded-xl border py-2 text-xs font-medium cursor-pointer ${
                           data.wallpaper.onlineSource === 'curated' &&
@@ -554,14 +538,7 @@ export function SettingsModal({
                       <button
                         type="button"
                         onClick={() =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: {
-                              ...prev.wallpaper,
-                              onlineSource: 'bing',
-                              customOnlineUrl: '',
-                            },
-                          }))
+                          updateSettings({ wallpaper: { onlineSource: 'bing', customOnlineUrl: '' } })
                         }
                         className={`rounded-xl border py-2 text-xs font-medium cursor-pointer ${
                           data.wallpaper.onlineSource === 'bing' &&
@@ -581,15 +558,7 @@ export function SettingsModal({
                             key={wp.id}
                             type="button"
                             onClick={() =>
-                              onUpdateData((prev) => ({
-                                ...prev,
-                                wallpaper: {
-                                  ...prev.wallpaper,
-                                  onlineSource: 'curated',
-                                  onlineIndex: idx,
-                                  customOnlineUrl: '',
-                                },
-                              }))
+                              updateSettings({ wallpaper: { onlineSource: 'curated', onlineIndex: idx, customOnlineUrl: '' } })
                             }
                             className={`overflow-hidden rounded-xl border text-left cursor-pointer ${
                               data.wallpaper.onlineIndex === idx &&
@@ -619,14 +588,8 @@ export function SettingsModal({
                       <input
                         type="url"
                         value={data.wallpaper.customOnlineUrl}
-                        onChange={(e) =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: {
-                              ...prev.wallpaper,
-                              customOnlineUrl: e.target.value,
-                            },
-                          }))
+                        onChange={({ target: { value } }) =>
+                          updateSettings({ wallpaper: { customOnlineUrl: value } })
                         }
                         placeholder="https://images.unsplash.com/..."
                         className="w-full rounded-xl border border-zinc-900/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.05] px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
@@ -663,10 +626,7 @@ export function SettingsModal({
                           <button
                             type="button"
                             onClick={() =>
-                              onUpdateLocalAssets((prev) => ({
-                                ...prev,
-                                localWallpaperDataUrl: null,
-                              }))
+                              onUpdateData({ type: 'localWallpaper', image: null })
                             }
                             className="rounded-xl border border-zinc-900/10 dark:border-white/10 px-3.5 py-1.5 text-xs text-rose-500 cursor-pointer"
                           >
@@ -702,10 +662,7 @@ export function SettingsModal({
                         max={20}
                         value={data.wallpaper.blur}
                         onChange={(blur) =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: { ...prev.wallpaper, blur },
-                          }))
+                          updateSettings({ wallpaper: { blur } })
                         }
                       />
                     </div>
@@ -720,10 +677,7 @@ export function SettingsModal({
                         max={70}
                         value={data.wallpaper.dim}
                         onChange={(dim) =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            wallpaper: { ...prev.wallpaper, dim },
-                          }))
+                          updateSettings({ wallpaper: { dim } })
                         }
                       />
                     </div>
@@ -747,10 +701,7 @@ export function SettingsModal({
                           key={preset.id}
                           type="button"
                           onClick={() =>
-                            onUpdateData((prev) => ({
-                              ...prev,
-                              font: { ...prev.font, preset: preset.id },
-                            }))
+                            updateSettings({ font: { preset: preset.id } })
                           }
                           className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
                             active
@@ -780,10 +731,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() =>
-                        onUpdateData((prev) => ({
-                          ...prev,
-                          font: { ...prev.font, preset: 'custom' },
-                        }))
+                        updateSettings({ font: { preset: 'custom' } })
                       }
                       className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
                         data.font.preset === 'custom'
@@ -818,11 +766,8 @@ export function SettingsModal({
                       <input
                         type="text"
                         value={data.font.customFamily}
-                        onChange={(e) =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            font: { ...prev.font, customFamily: e.target.value },
-                          }))
+                        onChange={({ target: { value } }) =>
+                          updateSettings({ font: { customFamily: value } })
                         }
                         placeholder="例如：LXGW WenKai, HarmonyOS Sans SC, MiSans"
                         className="w-full rounded-xl border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900/60 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
@@ -841,14 +786,7 @@ export function SettingsModal({
                             key={name}
                             type="button"
                             onClick={() =>
-                              onUpdateData((prev) => ({
-                                ...prev,
-                                font: {
-                                  ...prev.font,
-                                  preset: 'custom',
-                                  customFamily: name,
-                                },
-                              }))
+                              updateSettings({ font: { preset: 'custom', customFamily: name } })
                             }
                             className="rounded-lg border border-zinc-900/10 dark:border-white/10 px-2 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                           >
@@ -871,13 +809,7 @@ export function SettingsModal({
                         key={cf.id}
                         type="button"
                         onClick={() =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            font: {
-                              ...prev.font,
-                              clockFont: cf.id as ClockFontPresetId,
-                            },
-                          }))
+                          updateSettings({ font: { clockFont: cf.id as ClockFontPresetId } })
                         }
                         className={`rounded-xl border py-2.5 px-1.5 text-center transition-all cursor-pointer ${
                           data.font.clockFont === cf.id
@@ -899,10 +831,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() =>
-                        onUpdateData((prev) => ({
-                          ...prev,
-                          font: { ...prev.font, clockFont: 'custom' },
-                        }))
+                        updateSettings({ font: { clockFont: 'custom' } })
                       }
                       className={`rounded-xl border py-2.5 px-1.5 text-center transition-all cursor-pointer ${
                         data.font.clockFont === 'custom'
@@ -933,14 +862,8 @@ export function SettingsModal({
                       <input
                         type="text"
                         value={data.font.clockCustomFamily}
-                        onChange={(e) =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            font: {
-                              ...prev.font,
-                              clockCustomFamily: e.target.value,
-                            },
-                          }))
+                        onChange={({ target: { value } }) =>
+                          updateSettings({ font: { clockCustomFamily: value } })
                         }
                         placeholder="例如：JetBrainsMono NF, Cascadia Code, Georgia"
                         className="w-full rounded-xl border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900/60 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
@@ -960,14 +883,7 @@ export function SettingsModal({
                             key={name}
                             type="button"
                             onClick={() =>
-                              onUpdateData((prev) => ({
-                                ...prev,
-                                font: {
-                                  ...prev.font,
-                                  clockFont: 'custom',
-                                  clockCustomFamily: name,
-                                },
-                              }))
+                              updateSettings({ font: { clockFont: 'custom', clockCustomFamily: name } })
                             }
                             className="rounded-lg border border-zinc-900/10 dark:border-white/10 px-2 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                           >
@@ -992,10 +908,7 @@ export function SettingsModal({
                         <button
                           type="button"
                           onClick={() =>
-                            onUpdateData((prev) => ({
-                              ...prev,
-                              font: { ...prev.font, scale: 100 },
-                            }))
+                            updateSettings({ font: { scale: 100 } })
                           }
                           className="text-[11px] text-indigo-500 hover:underline cursor-pointer"
                         >
@@ -1020,10 +933,7 @@ export function SettingsModal({
                         key={scale}
                         type="button"
                         onClick={() =>
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            font: { ...prev.font, scale },
-                          }))
+                          updateSettings({ font: { scale } })
                         }
                         className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium transition-all cursor-pointer ${
                           data.font.scale === scale
@@ -1049,10 +959,7 @@ export function SettingsModal({
                       max={140}
                       value={data.font.scale}
                       onChange={(scale) =>
-                        onUpdateData((prev) => ({
-                          ...prev,
-                          font: { ...prev.font, scale },
-                        }))
+                        updateSettings({ font: { scale } })
                       }
                     />
                     <div className="flex items-center gap-1 shrink-0">
@@ -1064,13 +971,7 @@ export function SettingsModal({
                         onChange={(e) => {
                           const raw = Number(e.target.value);
                           if (!Number.isFinite(raw)) return;
-                          onUpdateData((prev) => ({
-                            ...prev,
-                            font: {
-                              ...prev.font,
-                              scale: Math.min(140, Math.max(75, Math.round(raw))),
-                            },
-                          }));
+                          updateSettings({ font: { scale: Math.min(140, Math.max(75, Math.round(raw))) } });
                         }}
                         className="w-14 rounded-lg border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900/60 px-2 py-1 text-center text-xs tabular-nums text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
                       />
@@ -1091,11 +992,8 @@ export function SettingsModal({
                   <input
                     type="text"
                     value={data.userName}
-                    onChange={(e) =>
-                      onUpdateData((prev) => ({
-                        ...prev,
-                        userName: e.target.value,
-                      }))
+                    onChange={({ target: { value } }) =>
+                      updateSettings({ userName: value })
                     }
                     placeholder="例如：Alex"
                     className="w-full max-w-xs rounded-xl border border-zinc-900/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.05] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
@@ -1107,20 +1005,14 @@ export function SettingsModal({
                     label="显示时钟与日期"
                     checked={data.layout.showClock}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showClock: v },
-                      }))
+                      updateSettings({ layout: { showClock: v } })
                     }
                   />
                   <ToggleRow
                     label="显示问候语"
                     checked={data.layout.showGreeting}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showGreeting: v },
-                      }))
+                      updateSettings({ layout: { showGreeting: v } })
                     }
                   />
                   <div className="flex items-center justify-between gap-4 py-2">
@@ -1149,10 +1041,7 @@ export function SettingsModal({
                           role="radio"
                           aria-checked={data.layout.use24Hour === is24}
                           onClick={() =>
-                            onUpdateData((p) => ({
-                              ...p,
-                              layout: { ...p.layout, use24Hour: is24 },
-                            }))
+                            updateSettings({ layout: { use24Hour: is24 } })
                           }
                           className={`rounded-[10px] px-2.5 py-1 transition-all cursor-pointer ${
                             data.layout.use24Hour === is24
@@ -1169,20 +1058,14 @@ export function SettingsModal({
                     label="显示秒数"
                     checked={data.layout.showSeconds}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showSeconds: v },
-                      }))
+                      updateSettings({ layout: { showSeconds: v } })
                     }
                   />
                   <ToggleRow
                     label="显示搜索框"
                     checked={data.layout.showSearch}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showSearch: v },
-                      }))
+                      updateSettings({ layout: { showSearch: v } })
                     }
                   />
                   <ToggleRow
@@ -1190,20 +1073,14 @@ export function SettingsModal({
                     hint="输入关键词时自动联想搜索词，支持方向键选择与一键填入"
                     checked={data.layout.showSearchSuggestions}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showSearchSuggestions: v },
-                      }))
+                      updateSettings({ layout: { showSearchSuggestions: v } })
                     }
                   />
                   <ToggleRow
                     label="显示常用网站网格"
                     checked={data.layout.showLinks}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showLinks: v },
-                      }))
+                      updateSettings({ layout: { showLinks: v } })
                     }
                   />
                   <ToggleRow
@@ -1211,10 +1088,7 @@ export function SettingsModal({
                     hint="关闭后仍可将网站拖到另一张卡片中央创建文件夹，拖到卡片边缘可排序"
                     checked={data.layout.showAddLinkButton}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showAddLinkButton: v },
-                      }))
+                      updateSettings({ layout: { showAddLinkButton: v } })
                     }
                   />
                   <ToggleRow
@@ -1222,10 +1096,7 @@ export function SettingsModal({
                     hint="缩小卡片间距，自动布局时每行可显示更多卡片"
                     checked={data.layout.compactLinks}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, compactLinks: v },
-                      }))
+                      updateSettings({ layout: { compactLinks: v } })
                     }
                   />
                   <div className="flex items-center justify-between gap-4 py-2">
@@ -1245,13 +1116,7 @@ export function SettingsModal({
                       value={data.layout.linkColumns ?? 'auto'}
                       onChange={(e) => {
                         const value = e.target.value;
-                        onUpdateData((p) => ({
-                          ...p,
-                          layout: {
-                            ...p.layout,
-                            linkColumns: value === 'auto' ? null : Number(value),
-                          },
-                        }));
+                        updateSettings({ layout: { linkColumns: value === 'auto' ? null : Number(value) } });
                       }}
                       className="shrink-0 cursor-pointer rounded-xl border border-zinc-900/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
                     >
@@ -1267,20 +1132,14 @@ export function SettingsModal({
                     label="新标签页打开快捷方式"
                     checked={data.layout.openLinksInNewTab}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, openLinksInNewTab: v },
-                      }))
+                      updateSettings({ layout: { openLinksInNewTab: v } })
                     }
                   />
                   <ToggleRow
                     label="显示天气小组件"
                     checked={data.layout.showWeather}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showWeather: v },
-                      }))
+                      updateSettings({ layout: { showWeather: v } })
                     }
                   />
                   <ToggleRow
@@ -1288,30 +1147,21 @@ export function SettingsModal({
                     hint="仅在左上角天气图标和展开的卡片中播放，关闭后保留静态图标"
                     checked={data.layout.showWeatherEffects}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showWeatherEffects: v },
-                      }))
+                      updateSettings({ layout: { showWeatherEffects: v } })
                     }
                   />
                   <ToggleRow
                     label="显示番茄钟"
                     checked={data.layout.showPomodoro}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showPomodoro: v },
-                      }))
+                      updateSettings({ layout: { showPomodoro: v } })
                     }
                   />
                   <ToggleRow
                     label="显示待办与便签入口"
                     checked={data.layout.showTodoButton}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showTodoButton: v },
-                      }))
+                      updateSettings({ layout: { showTodoButton: v } })
                     }
                   />
                   <ToggleRow
@@ -1319,10 +1169,7 @@ export function SettingsModal({
                     hint="待办中存在未完成事项时，在主页直接展示以便快速查看与勾选"
                     checked={data.layout.showPendingTodos}
                     onChange={(v) =>
-                      onUpdateData((p) => ({
-                        ...p,
-                        layout: { ...p.layout, showPendingTodos: v },
-                      }))
+                      updateSettings({ layout: { showPendingTodos: v } })
                     }
                   />
                 </div>
@@ -1349,14 +1196,8 @@ export function SettingsModal({
                           min={1}
                           max={120}
                           value={data.pomodoro[key]}
-                          onChange={(e) =>
-                            onUpdateData((prev) => ({
-                              ...prev,
-                              pomodoro: {
-                                ...prev.pomodoro,
-                                [key]: Math.max(1, Number(e.target.value) || 1),
-                              },
-                            }))
+                          onChange={({ target: { value } }) =>
+                            updateSettings({ pomodoro: { [key]: Math.min(120, Math.max(1, Math.round(Number(value)) || 1)) } })
                           }
                           className="w-full rounded-xl border border-zinc-900/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.05] px-3 py-1.5 text-sm tabular-nums text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/35"
                         />
@@ -1404,19 +1245,7 @@ export function SettingsModal({
                         <button
                           type="button"
                           onClick={() =>
-                            onUpdateData((prev) => {
-                              const next = prev.searchEngines.filter(
-                                (item) => item.id !== eng.id,
-                              );
-                              return {
-                                ...prev,
-                                searchEngines: next,
-                                activeEngineId:
-                                  prev.activeEngineId === eng.id
-                                    ? next[0].id
-                                    : prev.activeEngineId,
-                              };
-                            })
+                            onUpdateData({ type: 'removeEngine', id: eng.id })
                           }
                           className="rounded-lg p-1.5 text-zinc-400 hover:text-rose-500 cursor-pointer"
                           title="删除"
@@ -1439,6 +1268,7 @@ export function SettingsModal({
                     <input
                       type="text"
                       value={newEngName}
+                      disabled={addingEngine}
                       onChange={(e) => setNewEngName(e.target.value)}
                       placeholder="名称（如 Perplexity）"
                       className="col-span-2 rounded-xl border border-zinc-900/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.05] px-3 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
@@ -1446,6 +1276,7 @@ export function SettingsModal({
                     <input
                       type="text"
                       value={newEngShortcut}
+                      disabled={addingEngine}
                       onChange={(e) => setNewEngShortcut(e.target.value)}
                       placeholder="前缀（如 px）"
                       maxLength={4}
@@ -1456,12 +1287,14 @@ export function SettingsModal({
                     <input
                       type="text"
                       value={newEngUrl}
+                      disabled={addingEngine}
                       onChange={(e) => setNewEngUrl(e.target.value)}
                       placeholder="https://www.perplexity.ai/search?q={query}"
                       className="flex-1 rounded-xl border border-zinc-900/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.05] px-3 py-1.5 text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none"
                     />
                     <button
                       type="submit"
+                      disabled={addingEngine}
                       className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 px-3 py-1.5 text-xs font-medium cursor-pointer shrink-0"
                     >
                       <Plus className="h-3.5 w-3.5" /> 添加
@@ -1487,6 +1320,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={handleExport}
+                      disabled={!!replacing}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 px-3.5 py-2 text-xs font-medium hover:opacity-90 cursor-pointer"
                     >
                       <Download className="h-3.5 w-3.5" /> 导出配置 JSON
@@ -1501,9 +1335,10 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => importFileRef.current?.click()}
+                      disabled={!!replacing}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-900/15 dark:border-white/15 px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                     >
-                      <Upload className="h-3.5 w-3.5" /> 导入配置 JSON
+                      <Upload className="h-3.5 w-3.5" /> {replacing === 'import' ? '导入中…' : '导入配置 JSON'}
                     </button>
                   </div>
                 </div>
@@ -1519,6 +1354,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => setConfirmReset(true)}
+                      disabled={!!replacing}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                     >
                       <RotateCcw className="h-3.5 w-3.5" /> 恢复默认配置
@@ -1527,21 +1363,16 @@ export function SettingsModal({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          onUpdateData(() => structuredClone(DEFAULT_APP_DATA));
-                          onUpdateLocalAssets(() => ({
-                            localWallpaperDataUrl: null,
-                          }));
-                          setConfirmReset(false);
-                          onNotify('已恢复默认配置');
-                        }}
+                        onClick={handleReset}
+                        disabled={!!replacing}
                         className="rounded-xl bg-rose-600 text-white px-3 py-1.5 text-xs font-medium cursor-pointer"
                       >
-                        确认重置
+                        {replacing === 'reset' ? '重置中…' : '确认重置'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmReset(false)}
+                        disabled={!!replacing}
                         className="rounded-xl px-3 py-1.5 text-xs text-zinc-500 cursor-pointer"
                       >
                         取消

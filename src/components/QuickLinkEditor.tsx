@@ -11,7 +11,7 @@ interface QuickLinkEditorProps {
   folders: QuickLinkFolder[];
   folderId?: string;
   newFolderWith?: QuickLink;
-  onSave: (item: QuickLinkItem, folderId?: string) => void;
+  onSave: (item: QuickLinkItem, folderId?: string, destinationChosen?: boolean) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -40,32 +40,47 @@ export function QuickLinkEditor({
 
   const movingIntoNewFolder = newFolderWith !== undefined;
   const editingFolder = item && isFolder(item);
-  const editingLink = item && !isFolder(item);
+  const link = item && !isFolder(item) ? item : undefined;
   const canChooseMode = !item && !folderId && !movingIntoNewFolder;
 
   const [mode, setMode] = useState<EditorMode>(
     editingFolder || movingIntoNewFolder ? 'folder' : 'link',
   );
-  const [linkTitle, setLinkTitle] = useState(editingLink ? item.title : '');
-  const [folderTitle, setFolderTitle] = useState(editingFolder && !item.autoTitle ? item.title : '');
+  // Untouched fields follow updates from other tabs. An empty string is an explicit edit.
+  const [linkTitle, setLinkTitle] = useState<string>();
+  const [url, setUrl] = useState<string>();
+  const [emoji, setEmoji] = useState<string>();
+  const [accent, setAccent] = useState<string>();
+  const [selectedFolderId, setSelectedFolderId] = useState<string>();
+  const effectiveUrl = url ?? link?.url ?? '';
+  const effectiveAccent = accent ?? link?.accent ?? ACCENT_SWATCHES[0];
+  const effectiveFolderId = selectedFolderId ?? folderId ?? '';
+  const missingFolder = effectiveFolderId !== '' && !folders.some((folder) => folder.id === effectiveFolderId);
+  const [titleDraft, setTitleDraft] = useState<string>();
+  const folderTitle = titleDraft ?? (editingFolder && !item.autoTitle ? item.title : '');
   const folderChildren = editingFolder ? item.children : newFolderWith ? [newFolderWith] : [];
   const suggestedTitle = editingFolder && item.autoTitle
     ? item.title
     : suggestFolderTitle(folderChildren, folders.filter((folder) => folder.id !== item?.id));
-  const [showTitle, setShowTitle] = useState(!editingFolder || item.showTitle !== false);
-  const [url, setUrl] = useState(editingLink ? item.url : '');
-  const [emoji, setEmoji] = useState(editingLink ? item.emoji ?? '' : '');
-  const [accent, setAccent] = useState(
-    editingLink ? item.accent ?? ACCENT_SWATCHES[0] : ACCENT_SWATCHES[0],
-  );
-  const [selectedFolderId, setSelectedFolderId] = useState(folderId ?? '');
-  const effectiveFolderId =
-    selectedFolderId && folders.some((folder) => folder.id === selectedFolderId)
-      ? selectedFolderId
-      : '';
+  const [showTitleDraft, setShowTitle] = useState<boolean>();
+  const showTitle = showTitleDraft ?? (!editingFolder || item.showTitle !== false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const saving = saveState === 'saving';
+
+  const save = async (next: QuickLinkItem) => {
+    setSaveState('saving');
+    let saved: boolean;
+    try {
+      saved = await onSave(next, effectiveFolderId || undefined, selectedFolderId !== undefined);
+    } catch {
+      saved = false;
+    }
+    if (!saved) setSaveState('failed');
+  };
 
   const handleSave = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (saving || (mode === 'link' && missingFolder)) return;
 
     if (mode === 'folder') {
       const cleanTitle = folderTitle.trim();
@@ -77,26 +92,20 @@ export function QuickLinkEditor({
         children: folderChildren,
       };
 
-      onSave(nextFolder, undefined);
-      onClose();
+      void save(nextFolder);
       return;
     }
 
-    const cleanUrl = normalizeUrl(url);
+    const cleanUrl = normalizeUrl(effectiveUrl);
     if (!cleanUrl) return;
 
-    const cleanTitle = linkTitle.trim() || getDomain(cleanUrl);
-    const cleanEmoji = emoji.trim() || undefined;
-    const nextFolderId = effectiveFolderId || undefined;
-
-    onSave({
+    void save({
       id: item?.id ?? uid('lnk'),
-      title: cleanTitle,
+      title: (linkTitle ?? link?.title)?.trim() || getDomain(cleanUrl),
       url: cleanUrl,
-      emoji: cleanEmoji,
-      accent,
-    }, nextFolderId);
-    onClose();
+      emoji: (emoji ?? link?.emoji)?.trim() || undefined,
+      accent: link ? accent ?? link.accent : effectiveAccent,
+    });
   };
 
   const heading = editingFolder
@@ -114,9 +123,12 @@ export function QuickLinkEditor({
     'w-full min-w-0 rounded-xl border border-zinc-900/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.05] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40';
 
   return (
-    <QuickLinkDialog title={heading} onClose={onClose}>
-      <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
-        <div className="thin-scroll min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 pb-1">
+    <QuickLinkDialog title={heading} onClose={onClose} closeDisabled={saving}>
+      <form onSubmit={handleSave} aria-busy={saving} className="flex min-h-0 flex-1 flex-col">
+        <fieldset
+          disabled={saving}
+          className="thin-scroll min-h-0 min-w-0 flex-1 space-y-3.5 overflow-y-auto px-5 pb-1 disabled:pointer-events-none disabled:opacity-60"
+        >
           {canChooseMode && (
             <div>
               <span className="mb-1 block text-xs font-medium text-zinc-500 dark:text-zinc-400">
@@ -170,7 +182,7 @@ export function QuickLinkEditor({
                 type="text"
                 autoFocus
                 value={folderTitle}
-                onChange={(event) => setFolderTitle(event.target.value)}
+                onChange={(event) => setTitleDraft(event.target.value)}
                 placeholder={suggestedTitle}
                 className={inputClassName}
               />
@@ -200,7 +212,7 @@ export function QuickLinkEditor({
                   type="text"
                   required
                   autoFocus
-                  value={url}
+                  value={effectiveUrl}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://example.com"
                   className={inputClassName}
@@ -217,14 +229,14 @@ export function QuickLinkEditor({
                 <input
                   id={`${idPrefix}-link-title`}
                   type="text"
-                  value={linkTitle}
+                  value={linkTitle ?? link?.title ?? ''}
                   onChange={(event) => setLinkTitle(event.target.value)}
                   placeholder="留空自动使用域名"
                   className={inputClassName}
                 />
               </div>
 
-              {folders.length > 0 && (
+              {(folders.length > 0 || missingFolder) && (
                 <div>
                   <label
                     htmlFor={`${idPrefix}-folder`}
@@ -239,6 +251,7 @@ export function QuickLinkEditor({
                       onChange={(event) => setSelectedFolderId(event.target.value)}
                       className={`${inputClassName} appearance-none pr-9 cursor-pointer`}
                     >
+                      {missingFolder && <option disabled value={effectiveFolderId}>文件夹已失效</option>}
                       <option value="">首页</option>
                       {folders.map((folder) => (
                         <option key={folder.id} value={folder.id}>
@@ -251,6 +264,9 @@ export function QuickLinkEditor({
                       className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
                     />
                   </div>
+                  {missingFolder && (
+                    <p role="alert" className="mt-1.5 text-xs text-rose-500">目标文件夹已解散或删除，请重新选择保存位置。</p>
+                  )}
                 </div>
               )}
 
@@ -265,7 +281,7 @@ export function QuickLinkEditor({
                   <input
                     id={`${idPrefix}-emoji`}
                     type="text"
-                    value={emoji}
+                    value={emoji ?? link?.emoji ?? ''}
                     onChange={(event) => setEmoji(event.target.value)}
                     placeholder="留空自动抓取图标"
                     maxLength={4}
@@ -282,10 +298,10 @@ export function QuickLinkEditor({
                         key={swatch}
                         type="button"
                         aria-label={`选择回退色 ${swatch}`}
-                        aria-pressed={accent === swatch}
+                        aria-pressed={effectiveAccent === swatch}
                         onClick={() => setAccent(swatch)}
                         className={`h-5 w-5 rounded-full transition-transform cursor-pointer ${
-                          accent === swatch
+                          effectiveAccent === swatch
                             ? 'scale-110 ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-zinc-900'
                             : 'hover:scale-105'
                         }`}
@@ -297,22 +313,26 @@ export function QuickLinkEditor({
               </div>
             </>
           )}
-        </div>
+        </fieldset>
 
+        {saveState === 'failed' && !missingFolder && (
+          <p role="alert" className="px-5 pt-2 text-xs text-rose-500">保存失败，请检查当前内容后重试。</p>
+        )}
         <div className="flex shrink-0 justify-end gap-2 px-5 pt-3 pb-5">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10 cursor-pointer"
+            className="disabled:cursor-not-allowed disabled:opacity-40 rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10 cursor-pointer"
           >
             取消
           </button>
           <button
             type="submit"
-            disabled={mode === 'link' && !url.trim()}
+            disabled={saving || (mode === 'link' && (!effectiveUrl.trim() || missingFolder))}
             className="disabled:cursor-not-allowed disabled:opacity-40 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:opacity-90 dark:bg-white dark:text-zinc-950 cursor-pointer"
           >
-            保存
+            {saving ? '保存中…' : '保存'}
           </button>
         </div>
       </form>

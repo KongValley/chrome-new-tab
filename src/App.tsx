@@ -7,11 +7,10 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import type { AppData, CachedFavicon, LocalAssets } from './types';
+import type { CachedFavicon, LocalAssets, TodoItem } from './types';
 import { isDarkWallpaper } from './lib/utils';
 import { pruneFaviconCache } from './lib/favicon';
 import {
-  CURATED_WALLPAPERS,
   DEFAULT_APP_DATA,
   resolveClockFontStack,
   resolveFontStack,
@@ -19,10 +18,13 @@ import {
 import {
   loadAppData,
   loadLocalAssets,
-  saveAppData,
-  saveLocalAssets,
+  type StoredAppData,
+  updateStoredAssets,
   subscribeAppDataChanges,
 } from './lib/storage';
+import {
+  applyTask, sendStorageTask, type ReplaceConfig, type SaveResult, type StorageTask, type TodoChange,
+} from './lib/storageTasks';
 import { WallpaperLayer } from './components/WallpaperLayer';
 import { ClockGreeting } from './components/ClockGreeting';
 import { SearchBar } from './components/SearchBar';
@@ -30,12 +32,13 @@ import { QuickLinks } from './components/QuickLinks';
 import { WeatherWidget } from './components/WeatherWidget';
 import { PomodoroWidget } from './components/PomodoroWidget';
 import { PendingTodosCard } from './components/PendingTodosCard';
+import { FailedTodos } from './components/FailedTodos';
 import { TodoNotesDrawer } from './components/TodoNotesDrawer';
 import { SettingsModal } from './components/SettingsModal';
 import { MoonIcon, SunIcon } from './components/ThemeIcons';
 
 export function App() {
-  const [data, setData] = useState<AppData>(DEFAULT_APP_DATA);
+  const [data, setData] = useState<StoredAppData>(DEFAULT_APP_DATA);
   const [localAssets, setLocalAssets] = useState<LocalAssets>({
     localWallpaperDataUrl: null,
   });
@@ -47,6 +50,8 @@ export function App() {
   const [weatherOpen, setWeatherOpen] = useState(false);
   const [pomodoroOpen, setPomodoroOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [failedTodos, setFailedTodos] = useState<TodoItem[]>([]);
+  const [replacing, setReplacing] = useState<ReplaceConfig['type']>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [wallpaperCaption, setWallpaperCaption] = useState<string | null>(null);
@@ -54,6 +59,8 @@ export function App() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const pendingWrites = useRef(0);
+  const revision = useRef(0);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -61,24 +68,36 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
+  const refreshData = useCallback(async () => {
+    // The final pending write always reloads the latest committed snapshot.
+    if (pendingWrites.current) return;
+    const request = ++revision.current;
+    const nextData = await loadAppData();
+    if (request === revision.current) setData(nextData);
+  }, []);
+
   // Hydrate from chrome.storage / localStorage
   useEffect(() => {
     let mounted = true;
+    let assetsChanged = false;
+    const initialRevision = revision.current;
     Promise.all([loadAppData(), loadLocalAssets()]).then(([appData, assets]) => {
       if (!mounted) return;
-      setData(appData);
-      setLocalAssets(assets);
+      if (initialRevision === revision.current) setData(appData);
+      if (!assetsChanged) setLocalAssets(assets);
       setHydrated(true);
     });
 
-    const unsubscribe = subscribeAppDataChanges((nextData) => {
-      setData(nextData);
+    const unsubscribe = subscribeAppDataChanges(refreshData, assets => {
+      assetsChanged = true;
+      setLocalAssets(assets);
     });
     return () => {
       mounted = false;
+      revision.current++;
       unsubscribe();
     };
-  }, []);
+  }, [refreshData]);
 
   // Listen to OS dark mode changes
   useEffect(() => {
@@ -149,21 +168,76 @@ export function App() {
     root.style.fontSize = `${pct}%`;
   }, [data.font]);
 
-  const updateData = useCallback((updater: (prev: AppData) => AppData) => {
-    setData((prev) => {
-      const next = updater(prev);
-      void saveAppData(next);
-      return next;
-    });
-  }, []);
+  const generation = data.__lumenGeneration;
+  const commit = useCallback(async (task: StorageTask): Promise<SaveResult> => {
+    revision.current++;
+    pendingWrites.current++;
+    const replacesConfig = task.type === 'import' || task.type === 'reset';
+    const waitForStorage = replacesConfig || task.type === 'links' || task.type === 'localWallpaper'
+      || task.type === 'deleteNote' || (task.type === 'saveNote' && task.resolve);
+    if (!waitForStorage) {
+      setData(prev => applyTask(prev, task));
+    }
+    try {
+      const result = await sendStorageTask({ task, generation });
+      if (result === 'failed') throw new Error('Storage task failed');
+      if (result === 'stale') {
+        notify('配置已经更新，请确认后重试');
+        return result;
+      }
+      if (result === 'missing' && task.type === 'links' && task.change.type === 'remove') {
+        notify('该网站已移动，请在新位置确认删除');
+      }
+      if (result === 'missing' && task.type === 'settings' && task.patch.activeEngineId) {
+        notify('该搜索引擎已被删除，请重新选择');
+      }
+      if (result === 'conflict' && task.type === 'deleteNote') {
+        notify('便签已在其他页面修改，请确认最新内容后再删除');
+      }
+      if (task.type === 'reset' || task.type === 'localWallpaper') setLocalAssets(await loadLocalAssets());
+      return result;
+    } catch {
+      if (task.type !== 'links') notify('保存失败，请重试');
+      return 'failed';
+    } finally {
+      pendingWrites.current--;
+      if (!pendingWrites.current) await refreshData();
+    }
+  }, [generation, notify, refreshData]);
+
+  const updateData = async (task: StorageTask) => (await commit(task)) === 'saved';
+
+  const dismissFailedTodo = (id: string) => {
+    setFailedTodos(previous => previous.filter(todo => todo.id !== id));
+  };
+
+  const changeTodos = async (change: TodoChange) => {
+    const saved = await updateData(change);
+    if (!saved && change.type === 'addTodo') {
+      setFailedTodos(previous => [...previous, change.todo]);
+    }
+  };
+
+  const failedTodoList = failedTodos.length > 0 ? (
+    <FailedTodos
+      todos={failedTodos}
+      onDiscard={dismissFailedTodo}
+      onRetry={todo => {
+        dismissFailedTodo(todo.id);
+        void changeTodos({ type: 'addTodo', todo });
+      }}
+    />
+  ) : null;
 
   const updateLocalAssets = useCallback(
-    (updater: (prev: LocalAssets) => LocalAssets) => {
-      setLocalAssets((prev) => {
-        const next = updater(prev);
-        void saveLocalAssets(next);
-        return next;
-      });
+    async (updater: (prev: LocalAssets) => LocalAssets) => {
+      try {
+        const next = await updateStoredAssets(updater);
+        setLocalAssets(next);
+        return true;
+      } catch {
+        return false;
+      }
     },
     [],
   );
@@ -184,6 +258,7 @@ export function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (replacing) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
         target?.tagName === 'INPUT' ||
@@ -229,7 +304,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [data.layout.showPomodoro, data.layout.showTodoButton, data.layout.showWeather]);
+  }, [data.layout.showPomodoro, data.layout.showTodoButton, data.layout.showWeather, replacing]);
 
   const darkWallpaper = isDarkWallpaper(data.wallpaper, isDark);
   const onPhotoBg =
@@ -238,23 +313,11 @@ export function App() {
 
   const pendingTodos = data.todos.filter((t) => !t.completed).length;
 
-  const toggleThemeQuick = () => {
-    updateData((prev) => ({
-      ...prev,
-      theme: targetDark ? 'light' : 'dark',
-    }));
-  };
+  const toggleThemeQuick = () => updateData({
+    type: 'settings', patch: { theme: targetDark ? 'light' : 'dark' },
+  });
 
-  const nextCuratedWallpaper = () => {
-    updateData((prev) => ({
-      ...prev,
-      wallpaper: {
-        ...prev.wallpaper,
-        onlineIndex: (prev.wallpaper.onlineIndex + 1) % CURATED_WALLPAPERS.length,
-        customOnlineUrl: '',
-      },
-    }));
-  };
+  const nextCuratedWallpaper = () => updateData({ type: 'nextWallpaper' });
 
   return (
     <div
@@ -271,7 +334,7 @@ export function App() {
       />
 
       {/* Top Floating Bar */}
-      <header className="relative z-20 flex items-center justify-between px-5 pt-5 sm:px-7">
+      <header inert={!!replacing} className="relative z-20 flex items-center justify-between px-5 pt-5 sm:px-7">
         <div className="flex items-center gap-2">
           {data.layout.showWeather && (
             <WeatherWidget
@@ -280,7 +343,7 @@ export function App() {
               localAssets={localAssets}
               hydrated={hydrated}
               onChangeLocation={(weatherLocation) =>
-                updateData((prev) => ({ ...prev, weatherLocation }))
+                updateData({ type: 'settings', patch: { weatherLocation } })
               }
               onUpdateLocalAssets={updateLocalAssets}
               open={weatherOpen}
@@ -296,8 +359,8 @@ export function App() {
           {data.layout.showPomodoro && (
             <PomodoroWidget
               settings={data.pomodoro}
-              onChangeSettings={(pomodoro) =>
-                updateData((prev) => ({ ...prev, pomodoro }))
+              onChangeSettings={({ soundEnabled }) =>
+                updateData({ type: 'settings', patch: { pomodoro: { soundEnabled } } })
               }
               open={pomodoroOpen}
               onOpenChange={(v) => {
@@ -345,7 +408,7 @@ export function App() {
       </header>
 
       {/* Center Minimalist Stage */}
-      <main className="relative z-10 flex flex-1 flex-col items-center px-5 pt-4 pb-10 overflow-y-auto thin-scroll">
+      <main inert={!!replacing} className="relative z-10 flex flex-1 flex-col items-center px-5 pt-4 pb-10 overflow-y-auto thin-scroll">
         <div className="my-auto flex w-full flex-col items-center gap-7 sm:gap-8">
           <ClockGreeting
             showClock={data.layout.showClock}
@@ -366,7 +429,7 @@ export function App() {
               faviconCache={localAssets.faviconCache}
               onCacheFavicon={handleCacheFavicon}
               onSelectEngine={(activeEngineId) =>
-                updateData((prev) => ({ ...prev, activeEngineId }))
+                updateData({ type: 'settings', patch: { activeEngineId } })
               }
               inputRef={searchInputRef}
             />
@@ -374,22 +437,25 @@ export function App() {
 
           {data.layout.showLinks && (
             <QuickLinks
+              key={generation}
               links={data.links}
               openInNewTab={data.layout.openLinksInNewTab}
               compact={data.layout.compactLinks}
               columns={data.layout.linkColumns}
+              onNotify={notify}
               showAddButton={data.layout.showAddLinkButton}
               hydrated={hydrated}
               faviconCache={localAssets.faviconCache}
               onCacheFavicon={handleCacheFavicon}
-              onChange={(links) => updateData((prev) => ({ ...prev, links }))}
+              onChange={(change) => commit({ type: 'links', change })}
             />
           )}
 
           {data.layout.showTodoButton && data.layout.showPendingTodos && (
             <PendingTodosCard
               todos={data.todos}
-              onChangeTodos={(todos) => updateData((prev) => ({ ...prev, todos }))}
+              failedTodoList={failedTodoList}
+              onChangeTodos={changeTodos}
               onOpenDrawer={() => setDrawerOpen(true)}
             />
           )}
@@ -397,7 +463,7 @@ export function App() {
       </main>
 
       {/* Bottom Minimal Bar */}
-      <footer className="relative z-10 flex items-center justify-between px-5 pb-4 sm:px-7 text-[11px]">
+      <footer inert={!!replacing} className="relative z-10 flex items-center justify-between px-5 pb-4 sm:px-7 text-[11px]">
         <div className="flex items-center gap-2">
           {wallpaperCaption && (
             <span
@@ -444,24 +510,27 @@ export function App() {
 
       {/* Drawers & Modals */}
       <TodoNotesDrawer
-        open={drawerOpen}
+        generation={generation}
+        open={drawerOpen && !replacing}
         onClose={() => setDrawerOpen(false)}
         todos={data.todos}
         notes={data.notes}
         use24Hour={data.layout.use24Hour}
-        onChangeTodos={(todos) => updateData((prev) => ({ ...prev, todos }))}
-        onChangeNotes={(notes) => updateData((prev) => ({ ...prev, notes }))}
+        failedTodoList={failedTodoList}
+        onChangeTodos={changeTodos}
+        onChangeNotes={commit}
       />
 
       <SettingsModal
         open={settingsOpen}
+        replacing={replacing}
+        onReplacingChange={setReplacing}
         isDark={isDark}
         hydrated={hydrated}
         onClose={() => setSettingsOpen(false)}
         data={data}
         localAssets={localAssets}
         onUpdateData={updateData}
-        onUpdateLocalAssets={updateLocalAssets}
         onCacheFavicon={handleCacheFavicon}
         onNotify={notify}
       />
